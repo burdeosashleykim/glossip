@@ -3,14 +3,13 @@ import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import crypto from 'crypto';
 import multer from 'multer';
-import fs from 'fs';
-import path from 'path';
 import rateLimit from 'express-rate-limit';
 import { db } from '../config/db.js';
-import { SECRET, CLIENT_URL, UPLOADS_DIR } from '../config/config.js';
+import { SECRET, CLIENT_URL } from '../config/config.js';
 import { requireAuth } from '../middleware/auth.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import { publicUser } from '../utils/users.js';
+import { uploadImage, deleteImage } from '../utils/cloudinary.js';
 
 const router = Router();
 
@@ -26,12 +25,9 @@ const sign = (u) => jwt.sign({ id: u.id }, SECRET, { expiresIn: '7d' });
 const fail = (res, msg, status = 400) => res.status(status).json({ error: msg });
 const hashToken = (t) => crypto.createHash('sha256').update(t).digest('hex');
 
-// ---------- PROFILE PICTURE UPLOAD ----------
+// ---------- PROFILE PICTURE UPLOAD (Cloudinary) ----------
 const avatarUpload = multer({
-  storage: multer.diskStorage({
-    destination: UPLOADS_DIR,
-    filename: (req, f, cb) => cb(null, `avatar-${req.user.id}-${Date.now()}${path.extname(f.originalname).toLowerCase()}`),
-  }),
+  storage: multer.memoryStorage(),
   limits: { fileSize: 2 * 1024 * 1024, files: 1 },
   fileFilter: (req, f, cb) =>
     /^image\/(jpeg|png|webp)$/.test(f.mimetype) ? cb(null, true) : cb(new Error('Only JPG, PNG, or WEBP images are allowed.')),
@@ -41,7 +37,6 @@ const uploadAvatar = (req, res, next) =>
     if (!err) return next();
     res.status(400).json({ error: err.code === 'LIMIT_FILE_SIZE' ? 'That photo is over 2 MB.' : err.message });
   });
-const removeFile = (url) => { if (url) fs.unlink(path.join(UPLOADS_DIR, path.basename(url)), () => {}); };
 
 // CREATE: register (accounts are auto-verified)
 router.post('/register', registerLimiter, asyncHandler(async (req, res) => {
@@ -163,9 +158,9 @@ router.patch('/me', requireAuth, asyncHandler(async (req, res) => {
 // UPDATE: upload or replace my profile picture
 router.post('/me/avatar', requireAuth, uploadAvatar, asyncHandler(async (req, res) => {
   if (!req.file) return fail(res, 'Choose a photo first.');
-  const url = '/uploads/' + req.file.filename;
-  await db.query('UPDATE users SET avatar_url = ? WHERE id = ?', [url, req.user.id]);
-  removeFile(req.user.avatar_url);
+  const result = await uploadImage(req.file.buffer, 'glossip/avatars');
+  await db.query('UPDATE users SET avatar_url = ? WHERE id = ?', [result.secure_url, req.user.id]);
+  await deleteImage(req.user.avatar_url);
   const [rows] = await db.query('SELECT * FROM users WHERE id = ?', [req.user.id]);
   res.json({ user: publicUser(rows[0], rows[0]) });
 }));
@@ -173,7 +168,7 @@ router.post('/me/avatar', requireAuth, uploadAvatar, asyncHandler(async (req, re
 // DELETE: remove my profile picture
 router.delete('/me/avatar', requireAuth, asyncHandler(async (req, res) => {
   await db.query('UPDATE users SET avatar_url = NULL WHERE id = ?', [req.user.id]);
-  removeFile(req.user.avatar_url);
+  await deleteImage(req.user.avatar_url);
   const [rows] = await db.query('SELECT * FROM users WHERE id = ?', [req.user.id]);
   res.json({ user: publicUser(rows[0], rows[0]) });
 }));
@@ -181,7 +176,7 @@ router.delete('/me/avatar', requireAuth, asyncHandler(async (req, res) => {
 // DELETE: my account (right to erasure, RA 10173)
 router.delete('/me', requireAuth, asyncHandler(async (req, res) => {
   await db.query('DELETE FROM users WHERE id = ?', [req.user.id]);
-  removeFile(req.user.avatar_url);
+  await deleteImage(req.user.avatar_url);
   res.json({ ok: true });
 }));
 
