@@ -53,7 +53,7 @@ export default function Notifications() {
 
   return (
     <section className="window mx-auto max-w-2xl">
-      <div className="window-title">NOTIFICATIONS.EXE</div>
+      <div className="window-title">NOTIFICATIONS</div>
       <div className="window-body">
         <div className="mb-3 flex items-center justify-between">
           <h2 className="!mb-0">Notifications</h2>
