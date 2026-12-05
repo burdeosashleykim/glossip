@@ -5,8 +5,8 @@
   "type": "module",
   "main": "server.js",
   "scripts": {
-    "dev": "node --watch server.js",
-    "start": "node server.js"
+    "dev": "node --watch local.js",
+    "start": "node local.js"
   },
   "dependencies": {
     "bcryptjs": "^2.4.3",

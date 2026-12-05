@@ -1,9 +1,8 @@
 import 'dotenv/config';
 import express from 'express';
 import cors from 'cors';
-import fs from 'fs';
 import { db } from './config/db.js';
-import { PORT, UPLOADS_DIR, CLIENT_URL } from './config/config.js';
+import { UPLOADS_DIR, CLIENT_URL } from './config/config.js';
 import authRoutes from './routes/auth.js';
 import postRoutes from './routes/posts.js';
 import commentRoutes from './routes/comments.js';
@@ -18,9 +17,8 @@ import collectionRoutes from './routes/collections.js';
 import reviewRoutes from './routes/reviews.js';
 import appealRoutes from './routes/appeals.js';
 
-fs.mkdirSync(UPLOADS_DIR, { recursive: true });
-
 const app = express();
+app.set('trust proxy', 1);
 app.use(cors({ origin: CLIENT_URL }));
 app.use(express.json());
 app.use('/uploads', express.static(UPLOADS_DIR));
@@ -58,4 +56,4 @@ app.use((err, req, res, next) => {
   res.status(err.status || 500).json({ error: err.message || 'Server error.' });
 });
 
-app.listen(PORT, () => console.log(`API running on http://localhost:${PORT}`));
+export default app;
