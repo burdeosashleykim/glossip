@@ -4,10 +4,8 @@ import { requireAdmin } from '../middleware/auth.js';
 import { COLLECTIONS, CAN_HIDE } from '../utils/reportTargets.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import multer from 'multer';
-import fs from 'fs';
-import path from 'path';
-import { UPLOADS_DIR } from '../config/config.js';
 import { notify } from '../utils/notify.js';
+import { uploadImage, deleteImage } from '../utils/cloudinary.js';
 
 const router = Router();
 router.use(requireAdmin);
@@ -108,7 +106,7 @@ router.post('/products/:id', asyncHandler(async (req, res) => {
   if (req.body.action === 'approve') {
     await db.query("UPDATE products SET status = 'approved', price_updated = CURDATE() WHERE id = ?", [pid]);
   } else {
-    await db.query('DELETE FROM products WHERE id = ?', [pid]); // reject
+    await db.query('DELETE FROM products WHERE id = ?', [pid]); 
   }
   res.json({ ok: true });
 }));
@@ -217,7 +215,7 @@ router.post('/tags/:id/merge', asyncHandler(async (req, res) => {
     await conn.beginTransaction();
     await conn.query(
       'INSERT IGNORE INTO post_tags (post_id, tag_id) SELECT post_id, ? FROM post_tags WHERE tag_id = ?', [into, from]);
-    await conn.query('DELETE FROM tags WHERE id = ?', [from]); // cascade removes its post_tags rows
+    await conn.query('DELETE FROM tags WHERE id = ?', [from]); 
     await conn.query(
       'UPDATE tags SET uses = (SELECT COUNT(*) FROM post_tags WHERE tag_id = ?) WHERE id = ?', [into, into]);
     await conn.commit();
@@ -232,22 +230,18 @@ router.post('/tags/:id/merge', asyncHandler(async (req, res) => {
 
 // ---------- CATALOG: add, edit, delete products and photos ----------
 const productPhoto = multer({
-  storage: multer.diskStorage({
-    destination: UPLOADS_DIR,
-    filename: (req, f, cb) => cb(null, `product-${Date.now()}-${Math.round(Math.random() * 1e6)}${path.extname(f.originalname).toLowerCase()}`),
-  }),
-  limits: { fileSize: 5 * 1024 * 1024, files: 1 },
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 4 * 1024 * 1024, files: 1 },
   fileFilter: (req, f, cb) =>
     /^image\/(jpeg|png|webp)$/.test(f.mimetype) ? cb(null, true) : cb(new Error('Only JPG, PNG, or WEBP images are allowed.')),
 });
 const uploadProductPhoto = (req, res, next) =>
   productPhoto.single('image')(req, res, (err) => {
     if (!err) return next();
-    res.status(400).json({ error: err.code === 'LIMIT_FILE_SIZE' ? 'That photo is over 5 MB.' : err.message });
+    res.status(400).json({ error: err.code === 'LIMIT_FILE_SIZE' ? 'That photo is over 4 MB.' : err.message });
   });
-const removeFile = (url) => { if (url) fs.unlink(path.join(UPLOADS_DIR, path.basename(url)), () => {}); };
+const sendPhoto = async (file) => (await uploadImage(file.buffer, 'glossip/products')).secure_url;
 
-// Cleans and checks the product form. Returns { error } or the clean values.
 function readProductFields(body) {
   const text = (v, max) => String(v || '').trim().slice(0, max);
   const v = {
@@ -274,49 +268,47 @@ router.get('/products', asyncHandler(async (req, res) => {
 
 // CREATE: add a product straight into the catalog (approved), with an optional photo
 router.post('/products', uploadProductPhoto, asyncHandler(async (req, res) => {
-  const photo = req.file ? '/uploads/' + req.file.filename : null;
-  const undo = () => removeFile(photo);
+  const v = readProductFields(req.body);
+  if (v.error) return bad(res, v.error);
+
+  const [dupe] = await db.query(
+    "SELECT id FROM products WHERE brand = ? AND name = ? AND COALESCE(shade, '') = ?", [v.brand, v.name, v.shade]);
+  if (dupe[0]) return bad(res, 'That product (same brand, name, and shade) is already in the catalog.', 409);
+
+  const photo = req.file ? await sendPhoto(req.file) : null;
   try {
-    const v = readProductFields(req.body);
-    if (v.error) { undo(); return bad(res, v.error); }
-
-    const [dupe] = await db.query(
-      "SELECT id FROM products WHERE brand = ? AND name = ? AND COALESCE(shade, '') = ?", [v.brand, v.name, v.shade]);
-    if (dupe[0]) { undo(); return bad(res, 'That product (same brand, name, and shade) is already in the catalog.', 409); }
-
     const [result] = await db.query(
       `INSERT INTO products (brand, name, shade, category, finish, price, price_updated, status, image_url)
        VALUES (?, ?, ?, ?, ?, ?, CURDATE(), 'approved', ?)`,
       [v.brand, v.name, v.shade, v.category, v.finish, v.price, photo]);
     res.status(201).json({ id: result.insertId, message: 'Product added.' });
-  } catch (e) { undo(); throw e; }
+  } catch (e) { await deleteImage(photo); throw e; }
 }));
 
 // UPDATE: edit a product. Optional new photo in "image", or removeImage=1 to take the photo off.
 router.put('/products/:id', uploadProductPhoto, asyncHandler(async (req, res) => {
-  const newPhoto = req.file ? '/uploads/' + req.file.filename : null;
-  const undo = () => removeFile(newPhoto);
+  const pid = toId(req.params.id);
+  if (!pid) return bad(res, 'Invalid product ID.');
+
+  const [rows] = await db.query(
+    "SELECT image_url, price FROM products WHERE id = ? AND status = 'approved'", [pid]);
+  const old = rows[0];
+  if (!old) return bad(res, 'Product not found.', 404);
+
+  const v = readProductFields(req.body);
+  if (v.error) return bad(res, v.error);
+
+  const [dupe] = await db.query(
+    "SELECT id FROM products WHERE brand = ? AND name = ? AND COALESCE(shade, '') = ? AND id <> ?",
+    [v.brand, v.name, v.shade, pid]);
+  if (dupe[0]) return bad(res, 'Another product with the same brand, name, and shade is already in the catalog.', 409);
+
+  const newPhoto = req.file ? await sendPhoto(req.file) : null;
+  let image = old.image_url;
+  if (newPhoto) image = newPhoto;
+  else if (req.body.removeImage === '1') image = null;
+
   try {
-    const pid = toId(req.params.id);
-    if (!pid) { undo(); return bad(res, 'Invalid product ID.'); }
-
-    const [rows] = await db.query(
-      "SELECT image_url, price FROM products WHERE id = ? AND status = 'approved'", [pid]);
-    const old = rows[0];
-    if (!old) { undo(); return bad(res, 'Product not found.', 404); }
-
-    const v = readProductFields(req.body);
-    if (v.error) { undo(); return bad(res, v.error); }
-
-    const [dupe] = await db.query(
-      "SELECT id FROM products WHERE brand = ? AND name = ? AND COALESCE(shade, '') = ? AND id <> ?",
-      [v.brand, v.name, v.shade, pid]);
-    if (dupe[0]) { undo(); return bad(res, 'Another product with the same brand, name, and shade is already in the catalog.', 409); }
-
-    let image = old.image_url;
-    if (newPhoto) image = newPhoto;
-    else if (req.body.removeImage === '1') image = null;
-
     const priceChanged = Number(old.price) !== v.price;
     await db.query(
       `UPDATE products
@@ -324,13 +316,13 @@ router.put('/products/:id', uploadProductPhoto, asyncHandler(async (req, res) =>
            ${priceChanged ? ', price_updated = CURDATE()' : ''}
        WHERE id = ?`,
       [v.brand, v.name, v.shade, v.category, v.finish, v.price, image, pid]);
+  } catch (e) { await deleteImage(newPhoto); throw e; }
 
-    if (old.image_url && image !== old.image_url) removeFile(old.image_url);
-    res.json({ ok: true, imageUrl: image });
-  } catch (e) { undo(); throw e; }
+  if (old.image_url && image !== old.image_url) await deleteImage(old.image_url);
+  res.json({ ok: true, imageUrl: image });
 }));
 
-// DELETE: remove a product from the catalog (and its photo file)
+// DELETE: remove a product from the catalog (and its photo)
 router.delete('/products/:id', asyncHandler(async (req, res) => {
   const pid = toId(req.params.id);
   if (!pid) return bad(res, 'Invalid product ID.');
@@ -345,20 +337,20 @@ router.delete('/products/:id', asyncHandler(async (req, res) => {
     }
     throw e;
   }
-  removeFile(rows[0].image_url);
+  await deleteImage(rows[0].image_url);
   res.json({ ok: true });
 }));
 
 // UPDATE: upload or replace a product photo
 router.post('/products/:id/image', uploadProductPhoto, asyncHandler(async (req, res) => {
   const pid = toId(req.params.id);
-  if (!pid) { if (req.file) removeFile(req.file.filename); return bad(res, 'Invalid product ID.'); }
+  if (!pid) return bad(res, 'Invalid product ID.');
   if (!req.file) return bad(res, 'Choose a photo first.');
   const [rows] = await db.query('SELECT image_url FROM products WHERE id = ?', [pid]);
-  if (!rows[0]) { removeFile(req.file.filename); return bad(res, 'Product not found.', 404); }
-  const url = '/uploads/' + req.file.filename;
+  if (!rows[0]) return bad(res, 'Product not found.', 404);
+  const url = await sendPhoto(req.file);
   await db.query('UPDATE products SET image_url = ? WHERE id = ?', [url, pid]);
-  removeFile(rows[0].image_url);
+  await deleteImage(rows[0].image_url);
   res.json({ imageUrl: url });
 }));
 
@@ -369,7 +361,7 @@ router.delete('/products/:id/image', asyncHandler(async (req, res) => {
   const [rows] = await db.query('SELECT image_url FROM products WHERE id = ?', [pid]);
   if (!rows[0]) return bad(res, 'Product not found.', 404);
   await db.query('UPDATE products SET image_url = NULL WHERE id = ?', [pid]);
-  removeFile(rows[0].image_url);
+  await deleteImage(rows[0].image_url);
   res.json({ ok: true });
 }));
 

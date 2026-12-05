@@ -15,17 +15,11 @@ import ProductImage from '../components/ProductImage.jsx';
 import usePostSwipe from '../hooks/usePostSwipe.js';
 import PostNav from '../components/PostNav.jsx';
 
-const navIco = {
-  width: 20, height: 20, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 2.4,
-  strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true, style: { display: 'block' },
-};
-const NAV_BTN = 'flex h-10 w-10 cursor-pointer items-center justify-center rounded-full border-2 border-blush bg-white p-0 text-maroon shadow-sm transition hover:bg-blush-soft disabled:cursor-not-allowed disabled:opacity-40';
-
 export default function PostPage() {
   const { id } = useParams();
   const { user } = useAuth();
   const nav = useNavigate();
-  const { state, search } = useLocation();
+  const { search } = useLocation();
   const toast = useToast();
   const [post, setPost] = useState(null);
   const [err, setErr] = useState('');
@@ -39,6 +33,7 @@ export default function PostPage() {
   const [editText, setEditText] = useState('');
   const [dialog, setDialog] = useState(null);     
   const commentsRef = useRef(null);
+  const mediaRef = useRef(null);
   const { prev, next, goPrev, goNext } = usePostSwipe(id, mediaRef, !!post);
 
   const focusId = Number(new URLSearchParams(search).get('comment')) || null;
@@ -53,16 +48,6 @@ export default function PostPage() {
     if (!user || !authorName || user.id === ownerId) { setFollowing(false); return; }
     api('/users/' + authorName).then(d => setFollowing(d.isFollowing)).catch(() => {});
   }, [user, authorName, ownerId]);
-
-  const list = Array.isArray(state?.list) ? state.list : null;
-  const at = list ? list.indexOf(Number(id)) : -1;
-  const prevId = at > 0 ? list[at - 1] : null;
-  const nextId = at >= 0 && at < list.length - 1 ? list[at + 1] : null;
-  const mediaRef = useRef(null);
-  const wheelLock = useRef(0);
-  const touchStart = useRef(null);
-  const ready = !!post;
-  const go = useCallback((to) => nav(`/post/${to}`, { state: { list }, replace: true }), [nav, list]);
 
   useEffect(() => {
     setShowProducts(false); setText(''); setReplyTo(null); setReplyText('');
@@ -84,24 +69,6 @@ export default function PostPage() {
     );
     return () => clearTimeout(t);
   }, [post, id, focusId]);
-
-  useEffect(() => {
-    const el = mediaRef.current;
-    if (!el) return;
-    const onWheel = (e) => {
-      const dy = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY;
-      if (Math.abs(dy) < 20 || Math.abs(dy) < Math.abs(e.deltaX)) return;
-      const to = dy > 0 ? nextId : prevId;
-      if (!to) return;                      
-      e.preventDefault();
-      const now = Date.now();
-      if (now < wheelLock.current) { wheelLock.current = Math.max(wheelLock.current, now + 200); return; }
-      wheelLock.current = now + 600;        
-      go(to);
-    };
-    el.addEventListener('wheel', onWheel, { passive: false });
-    return () => el.removeEventListener('wheel', onWheel);
-  }, [ready, prevId, nextId, go]);
 
   if (err) return <p className="error">{err}</p>;
   if (!post) return <p className="muted">Loading…</p>;
@@ -256,38 +223,12 @@ export default function PostPage() {
           ref={mediaRef}
           onKeyDown={(e) => {
             if (e.altKey || e.ctrlKey || e.metaKey) return;
-            if (e.key === 'ArrowDown' && nextId) { e.preventDefault(); go(nextId); }
-            if (e.key === 'ArrowUp' && prevId) { e.preventDefault(); go(prevId); }
-          }}
-          onTouchStart={(e) => { const t = e.touches[0]; touchStart.current = { x: t.clientX, y: t.clientY }; }}
-          onTouchEnd={(e) => {
-            const s = touchStart.current; touchStart.current = null;
-            if (!s) return;
-            const t = e.changedTouches[0];
-            const dx = t.clientX - s.x; const dy = t.clientY - s.y;
-            if (Math.abs(dy) < 70 || Math.abs(dy) < Math.abs(dx) * 1.5) return;   
-            const to = dy < 0 ? nextId : prevId;
-            if (to) go(to);
+            if (e.key === 'ArrowDown' && next) { e.preventDefault(); goNext(); }
+            if (e.key === 'ArrowUp' && prev) { e.preventDefault(); goPrev(); }
           }}
         >
           <Carousel key={post.id} images={post.images} alt={post.title} />
-
-          {(prevId || nextId) && (
-            <>
-              {/* on desktop the buttons sit in the gap between the photo and the comments; on phones they sit under the photo */}
-              <div className="mt-3 flex items-center justify-center gap-3 min-[950px]:absolute min-[950px]:-right-[30px] min-[950px]:top-1/2 min-[950px]:z-10 min-[950px]:mt-0 min-[950px]:-translate-y-1/2 min-[950px]:flex-col min-[950px]:gap-2">
-                <button type="button" className={NAV_BTN} disabled={!prevId} onClick={() => prevId && go(prevId)}
-                  aria-label="Previous look" title="Previous look">
-                  <svg {...navIco}><polyline points="18 15 12 9 6 15" /></svg>
-                </button>
-                <button type="button" className={NAV_BTN} disabled={!nextId} onClick={() => nextId && go(nextId)}
-                  aria-label="Next look" title="Next look">
-                  <svg {...navIco}><polyline points="6 9 12 15 18 9" /></svg>
-                </button>
-              </div>
-              <p className="muted mt-1 text-center text-xs min-[950px]:hidden">Scroll or swipe up on the photo for the next look.</p>
-            </>
-          )}
+          <PostNav prev={prev} next={next} onPrev={goPrev} onNext={goNext} />
         </div>
 
         <aside className="viewer-side">

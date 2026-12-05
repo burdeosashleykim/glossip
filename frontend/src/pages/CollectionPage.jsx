@@ -5,6 +5,7 @@ import MeatballMenu from '../components/MeatballMenu.jsx';
 import ConfirmDialog from '../components/ConfirmDialog.jsx';
 import CollectionNameDialog from '../components/CollectionNameDialog.jsx';
 import { useToast } from '../components/Toast.jsx';
+import { rememberFeed } from '../hooks/usePostSwipe.js';
 
 export default function CollectionPage() {
   const { id } = useParams();
@@ -14,7 +15,11 @@ export default function CollectionPage() {
   const [err, setErr] = useState('');
   const [dialog, setDialog] = useState(null);   
 
-  const load = useCallback(() => api('/collections/' + id).then(setC).catch(e => setErr(e.message)), [id]);
+  const load = useCallback(() => api('/collections/' + id).then(d => {
+    setC(d);
+    rememberFeed(d.posts.map(p => p.id));
+  }).catch(e => setErr(e.message)), [id]);
+
   useEffect(() => { load(); }, [load]);
 
   const rename = async (name) => {

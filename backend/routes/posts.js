@@ -1,12 +1,11 @@
 import { Router } from 'express';
 import multer from 'multer';
-import fs from 'fs';
-import path from 'path';
 import { db } from '../config/db.js';
 import { optionalAuth, requireActive, requireMember } from '../middleware/auth.js';
 import { resolveTags, commitTags } from '../utils/tags.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
-import { UPLOADS_DIR, MAX_IMAGES_PER_POST } from '../config/config.js';
+import { MAX_IMAGES_PER_POST } from '../config/config.js';
+import { uploadImage, deleteImage } from '../utils/cloudinary.js';
 import { notify } from '../utils/notify.js';
 
 const router = Router();
@@ -26,11 +25,8 @@ const parseJson = (text) => {
 
 // ---------- IMAGE UPLOAD  ----------
 const upload = multer({
-  storage: multer.diskStorage({
-    destination: UPLOADS_DIR,
-    filename: (req, f, cb) => cb(null, `${Date.now()}-${Math.round(Math.random() * 1e6)}${path.extname(f.originalname).toLowerCase()}`),
-  }),
-  limits: { fileSize: 5 * 1024 * 1024, files: MAX_IMAGES_PER_POST },
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 4 * 1024 * 1024, files: MAX_IMAGES_PER_POST },
   fileFilter: (req, f, cb) => /^image\/(jpeg|png|webp)$/.test(f.mimetype) ? cb(null, true) : cb(new Error('Only JPG, PNG, or WEBP images are allowed.')),
 });
 
@@ -162,7 +158,7 @@ router.get('/:id', optionalAuth, asyncHandler(async (req, res) => {
 // ---------- CREATE ----------
 router.post('/', requireMember, uploadImages, asyncHandler(async (req, res) => {
   const files = req.files || [];
-  const cleanup = () => files.forEach(f => fs.unlink(f.path, () => {}));
+  let urls = [];
   const conn = await db.getConnection();
   try {
     const title = String(req.body.title || '').trim();
@@ -182,6 +178,10 @@ router.post('/', requireMember, uploadImages, asyncHandler(async (req, res) => {
       productIds = ok.map(r => r.id);
     }
 
+    // upload photos to Cloudinary after all checks pass
+    const uploaded = await Promise.all(files.map(f => uploadImage(f.buffer, 'glossip/posts')));
+    urls = uploaded.map(u => u.secure_url);
+
     await conn.beginTransaction();
     const [result] = await conn.query(
       'INSERT INTO posts (author_id, title, description, feedback_mode) VALUES (?, ?, ?, ?)',
@@ -190,7 +190,7 @@ router.post('/', requireMember, uploadImages, asyncHandler(async (req, res) => {
     const postId = result.insertId;
 
     await conn.query('INSERT INTO post_images (post_id, url, position) VALUES ?',
-      [files.map((f, i) => [postId, '/uploads/' + f.filename, i])]);
+      [urls.map((url, i) => [postId, url, i])]);
 
     const tagIds = await commitTags(tags, conn);
     await conn.query('INSERT INTO post_tags (post_id, tag_id) VALUES ?', [tagIds.map(t => [postId, t])]);
@@ -205,7 +205,7 @@ router.post('/', requireMember, uploadImages, asyncHandler(async (req, res) => {
     res.status(201).json(post);
   } catch (e) {
     await conn.rollback();
-    cleanup();
+    await Promise.all(urls.map(deleteImage));
     throw e;
   } finally {
     conn.release();
@@ -284,7 +284,7 @@ router.delete('/:id', requireActive, asyncHandler(async (req, res) => {
 
   const [images] = await db.query('SELECT url FROM post_images WHERE post_id = ?', [pid]);
   await db.query('DELETE FROM posts WHERE id = ?', [pid]); // cascade removes images, tags, products, likes, comments
-  images.forEach(i => fs.unlink(path.join(UPLOADS_DIR, path.basename(i.url)), () => {}));
+  await Promise.all(images.map(i => deleteImage(i.url)));
   res.json({ ok: true });
 }));
 

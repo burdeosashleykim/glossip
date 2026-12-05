@@ -8,8 +8,8 @@ import MeatballMenu from '../components/MeatballMenu.jsx';
 import ConfirmDialog from '../components/ConfirmDialog.jsx';
 import EditProfileDialog from '../components/EditProfileDialog.jsx';
 import { useToast } from '../components/Toast.jsx';
+import { rememberFeed } from '../hooks/usePostSwipe.js';
 
-// Shows a profile
 export default function PublicProfile({ username: forced }) {
   const params = useParams();
   const username = forced ?? params.username;
@@ -20,15 +20,18 @@ export default function PublicProfile({ username: forced }) {
   const [posts, setPosts] = useState([]);
   const [err, setErr] = useState('');
   const [dialog, setDialog] = useState(null);  
+  
+const load = useCallback(async () => {
+  try {
+    setErr('');
+    setData(await api('/users/' + encodeURIComponent(username)));
+    const list = await api('/posts?author=' + encodeURIComponent(username));
+    setPosts(list);
+    rememberFeed(list.map(p => p.id));
+  } catch (e) { setErr(e.message); }
+}, [username]);
 
-  const load = useCallback(async () => {
-    try {
-      setErr('');
-      setData(await api('/users/' + encodeURIComponent(username)));
-      setPosts(await api('/posts?author=' + encodeURIComponent(username)));
-    } catch (e) { setErr(e.message); }
-  }, [username]);
-  useEffect(() => { load(); }, [load]);
+useEffect(() => { load(); }, [load]);
 
   const follow = async () => {
     try {
@@ -37,6 +40,7 @@ export default function PublicProfile({ username: forced }) {
       await load();
     } catch (e) { toast(e.message, 'error'); }
   };
+  
 
   const deleteAccount = async () => {
     try {
