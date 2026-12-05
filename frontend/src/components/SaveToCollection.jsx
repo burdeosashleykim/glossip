@@ -59,8 +59,8 @@ export default function SaveToCollection({ postId }) {
       </button>
 
       {open && (
-        <Modal title="Save to collection" onClose={() => setOpen(false)}>
-          {list === null ? <p className="muted">Loading…</p> : list.length === 0 ? (
+        <Modal title="Save to collection" onClose={() => setOpen(false)} center>
+          {list === null ? <p className="muted text-center">Loading…</p> : list.length === 0 ? (
             <p className="empty">No collections yet. Create your first one below.</p>
           ) : (
             <ul className="plain collection-list">
@@ -76,14 +76,16 @@ export default function SaveToCollection({ postId }) {
             </ul>
           )}
 
-          <form onSubmit={create} className="new-collection">
+          <form onSubmit={create} noValidate className="mt-4 flex flex-col items-center gap-3">
+            <p className="muted !m-0 text-sm">Or create a new collection</p>
             <input aria-label="New collection name" maxLength={50} value={name}
               onChange={e => { setName(e.target.value); setErr(''); }}
               placeholder="New collection name (e.g. Date night ideas)" />
-            <button className="btn small" disabled={busy}>Create and save</button>
+            {err && <p className="field-error !m-0 text-center" role="alert">{err}</p>}
+            <button className="btn small" disabled={busy}>{busy ? 'Saving…' : 'Create and save'}</button>
           </form>
-          {err && <p className="field-error" role="alert">{err}</p>}
-          <p className="text-sm mt-3"><Link to="/collections" className="link">Manage collections</Link></p>
+
+          <p className="mt-3 text-center text-sm"><Link to="/collections" className="link">Manage collections</Link></p>
         </Modal>
       )}
     </>

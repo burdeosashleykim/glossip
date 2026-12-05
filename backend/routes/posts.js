@@ -220,12 +220,29 @@ router.patch('/:id', requireActive, asyncHandler(async (req, res) => {
   if (!post) return res.status(404).json({ error: 'Post not found.' });
   if (post.author_id !== req.user.id) return res.status(403).json({ error: 'You can only edit your own posts.' });
 
-  const { title, description, feedbackMode, tags } = req.body;
+  const { title, description, feedbackMode, tags, products } = req.body;
   const newTitle = typeof title === 'string' ? title.trim().slice(0, 80) : post.title;
   if (!newTitle) return res.status(400).json({ error: 'Give your look a title.' });
   const newDesc = typeof description === 'string' ? description.slice(0, 500) : post.description;
   const newMode = FEEDBACK_MODES.includes(feedbackMode) ? feedbackMode : post.feedback_mode;
   const cleanTags = Array.isArray(tags) ? resolveTags(tags) : null;
+
+  // products: a list of product ids (or { productId }). Only approved products, no duplicates.
+  let productIds = null;
+  if (Array.isArray(products)) {
+    const wanted = [...new Set(
+      products
+        .map(x => Number(x && typeof x === 'object' ? x.productId : x))
+        .filter(n => Number.isInteger(n) && n > 0)
+    )];
+    if (wanted.length > 20) throw fail('You can list up to 20 products.');
+    if (wanted.length) {
+      const [ok] = await db.query("SELECT id FROM products WHERE id IN (?) AND status = 'approved'", [wanted]);
+      productIds = ok.map(r => r.id);
+    } else {
+      productIds = [];
+    }
+  }
 
   const conn = await db.getConnection();
   try {
@@ -238,6 +255,12 @@ router.patch('/:id', requireActive, asyncHandler(async (req, res) => {
       await conn.query('DELETE FROM post_tags WHERE post_id = ?', [pid]);
       const tagIds = await commitTags(cleanTags, conn);
       await conn.query('INSERT INTO post_tags (post_id, tag_id) VALUES ?', [tagIds.map(t => [pid, t])]);
+    }
+    if (productIds) {
+      await conn.query('DELETE FROM post_products WHERE post_id = ?', [pid]);
+      if (productIds.length) {
+        await conn.query('INSERT INTO post_products (post_id, product_id) VALUES ?', [productIds.map(p => [pid, p])]);
+      }
     }
     await conn.commit();
   } catch (e) {

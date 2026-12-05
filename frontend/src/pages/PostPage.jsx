@@ -12,6 +12,7 @@ import ConfirmDialog from '../components/ConfirmDialog.jsx';
 import { useToast } from '../components/Toast.jsx';
 import { Heart, Chat, Bag, Bookmark } from '../components/Icons.jsx';
 import ProductImage from '../components/ProductImage.jsx';
+import ProductImage from '../components/ProductImage.jsx';
 
 const navIco = {
   width: 20, height: 20, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 2.4,
@@ -327,27 +328,24 @@ export default function PostPage() {
               : <Link to="/login" className="act" aria-label="Log in to save"><span className="act-ico"><Bookmark /></span><b>Save</b></Link>)}
           </div>
 
-          {showProducts && (
+                    {showProducts && (
             <section className="products-panel" aria-label="Products used">
               <h3>Products used</h3>
               {post.products.length === 0 ? <p className="muted">The creator didn’t list any products.</p> : (
                 <>
                   <ul className="plain">
                     {post.products.map(x => (
-                      <li key={x.productId} className="row">
-                        <span className="flex items-center gap-2">
-                          <ProductImage src={x.product.imageUrl} alt="" className="h-10 w-10 shrink-0 rounded-lg !text-base" />
-                          <Link to={`/products/${x.productId}`}>
-                            {x.product.brand} {x.product.name}
-                            {x.product.shade && <span className="muted"> ({x.product.shade})</span>}
-                          </Link>
-                        </span>
-                        <span className="chip">{x.area}</span>
-                        <span>{peso(x.product.price)}</span>
+                      <li key={x.productId} className="flex items-center gap-3 py-2">
+                        <ProductImage src={x.product.imageUrl} alt={`${x.product.brand} ${x.product.name}`}
+                          className="h-14 w-12 shrink-0 rounded-lg" />
+                        <Link to={`/products/${x.productId}`} className="min-w-0 flex-1">
+                          {x.product.brand} {x.product.name}
+                        </Link>
+                        <span className="price">{peso(x.product.price)}</span>
                       </li>
                     ))}
                   </ul>
-                  <p><b>Estimated total: {peso(post.totalCost)}</b> <span className="muted">· prices last updated {shortDate(post.pricesUpdated)}. Real prices vary by store.</span></p>
+                  <p className="!mb-0"><b>Estimated total: {peso(post.totalCost)}</b></p>
                 </>
               )}
             </section>
