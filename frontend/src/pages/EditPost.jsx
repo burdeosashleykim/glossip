@@ -80,7 +80,7 @@ export default function EditPost() {
 
   return (
     <section className="window mx-auto max-w-2xl">
-      <div className="window-title">EDIT.EXE</div>
+      <div className="window-title">EDIT</div>
       <form className="window-body" onSubmit={submit} noValidate>
         <h2>Edit your look</h2>
         <p className="muted">Photos stay as posted. To change them, delete the look and post it again.</p>

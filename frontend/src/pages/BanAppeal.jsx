@@ -22,7 +22,7 @@ export default function BanAppeal() {
   if (done) {
     return (
       <section className="window mx-auto mt-6 max-w-md">
-        <div className="window-title">APPEAL.EXE</div>
+        <div className="window-title">APPEAL</div>
         <div className="window-body">
           <h2>Appeal sent</h2>
           <p>{done}</p>
@@ -34,7 +34,7 @@ export default function BanAppeal() {
 
   return (
     <section className="window mx-auto mt-6 max-w-md">
-      <div className="window-title">APPEAL.EXE</div>
+      <div className="window-title">APPEAL</div>
       <form className="window-body" onSubmit={submit} noValidate>
         <h2>Appeal a ban</h2>
         <p className="muted">Enter your login details so we know it is you, then tell the moderators why the ban should be lifted.</p>

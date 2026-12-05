@@ -54,7 +54,7 @@ export default function Profile() {
       </p>
 
       <section className="window mt-4 max-w-xl">
-        <div className="window-title">PROFILE.EXE</div>
+        <div className="window-title">PROFILE</div>
         <form className="window-body" onSubmit={save}>
           <label>Bio
             <textarea rows={2} maxLength={200} value={bio} onChange={e => setBio(e.target.value)}
