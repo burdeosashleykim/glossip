@@ -1,0 +1,287 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import { api } from '../services/api.js';
+import { peso, timeAgo, shortDate } from '../utils/format.js';
+import { useAuth } from '../context/AuthContext.jsx';
+import Avatar from '../components/Avatar.jsx';
+import Carousel from '../components/Carousel.jsx';
+import MeatballMenu from '../components/MeatballMenu.jsx';
+import SaveToCollection from '../components/SaveToCollection.jsx';
+import ReportDialog from '../components/ReportDialog.jsx';
+import ConfirmDialog from '../components/ConfirmDialog.jsx';
+import { useToast } from '../components/Toast.jsx';
+import { Heart, Chat, Bag, Bookmark } from '../components/Icons.jsx';
+import ProductImage from '../components/ProductImage.jsx';
+
+export default function PostPage() {
+  const { id } = useParams();
+  const { user } = useAuth();
+  const nav = useNavigate();
+  const toast = useToast();
+  const [post, setPost] = useState(null);
+  const [err, setErr] = useState('');
+  const [following, setFollowing] = useState(false);
+  const [showProducts, setShowProducts] = useState(false);
+  const [text, setText] = useState('');
+  const [replyTo, setReplyTo] = useState(null);   // { parentId, targetId, name }
+  const [replyText, setReplyText] = useState('');
+  const [openThreads, setOpenThreads] = useState({});
+  const [editing, setEditing] = useState(null);
+  const [editText, setEditText] = useState('');
+  const [dialog, setDialog] = useState(null);     // report or confirm pop-up
+  const commentsRef = useRef(null);
+
+  const load = useCallback(() => api('/posts/' + id).then(setPost).catch(e => setErr(e.message)), [id]);
+  useEffect(() => { load(); }, [load]);
+
+  const authorName = post?.author.username;
+  const ownerId = post?.author.id;
+  useEffect(() => {
+    if (!user || !authorName || user.id === ownerId) { setFollowing(false); return; }
+    api('/users/' + authorName).then(d => setFollowing(d.isFollowing)).catch(() => {});
+  }, [user, authorName, ownerId]);
+
+  if (err) return <p className="error">{err}</p>;
+  if (!post) return <p className="muted">Loading…</p>;
+
+  const isOwner = user?.id === post.author.id;
+  const isStaff = ['admin', 'moderator'].includes(user?.role);
+
+  // every action reports its own error as a red message
+  const run = (fn) => async (...a) => { try { await fn(...a); } catch (e) { toast(e.message, 'error'); } };
+  const needLogin = (fn) => (...a) => (user ? fn(...a) : nav('/login'));
+  const ask = (title, message, fn) => setDialog({ kind: 'confirm', title, message, fn });
+  const askReport = (targetType, targetId, label) => setDialog({ kind: 'report', targetType, targetId, label });
+
+  // ----- post actions -----
+  const likePost = needLogin(run(async () => {
+    const u = await api(`/posts/${id}/like`, { method: 'POST' });
+    setPost(p => ({ ...p, likeCount: u.likeCount, liked: u.liked }));
+  }));
+  const follow = needLogin(run(async () => {
+    const r = await api(`/users/${post.author.username}/follow`, { method: 'POST' });
+    setFollowing(r.following);
+    toast(r.following ? `You’re now following @${post.author.username}.` : `Unfollowed @${post.author.username}.`);
+  }));
+  const deletePost = run(async () => {
+    await api('/posts/' + id, { method: 'DELETE' });
+    toast('Look deleted.');
+    nav('/');
+  });
+
+  // ----- comment actions -----
+  const send = run(async (e) => {
+    e.preventDefault();
+    await api(`/posts/${id}/comments`, { method: 'POST', body: { text } });
+    setText(''); toast('Comment posted.'); await load();
+  });
+  const sendReply = run(async (e) => {
+    e.preventDefault();
+    await api(`/posts/${id}/comments`, { method: 'POST', body: { text: replyText, parentId: replyTo.parentId } });
+    setOpenThreads(o => ({ ...o, [replyTo.parentId]: true }));
+    setReplyText(''); setReplyTo(null); toast('Reply posted.'); await load();
+  });
+  const saveEdit = run(async (e, cid) => {
+    e.preventDefault();
+    if (!editText.trim()) { toast('Write something first.', 'error'); return; }
+    await api(`/posts/${id}/comments/${cid}`, { method: 'PATCH', body: { text: editText } });
+    setEditing(null); toast('Comment updated.'); await load();
+  });
+  const likeComment = needLogin(run(async (cid) => {
+    const r = await api(`/posts/${id}/comments/${cid}/like`, { method: 'POST' });
+    setPost(p => ({ ...p, comments: p.comments.map(c => (c.id === cid ? { ...c, liked: r.liked, likeCount: r.likeCount } : c)) }));
+  }));
+  const deleteComment = run(async (cid) => {
+    await api(`/posts/${id}/comments/${cid}`, { method: 'DELETE' });
+    toast('Comment deleted.');
+    await load();
+  });
+
+  const top = post.comments.filter(c => !c.parentId);
+  const repliesOf = (cid) => post.comments.filter(c => c.parentId === cid);
+
+  const postMenu = [];
+  if (isOwner) postMenu.push({ label: 'Edit', onClick: () => nav(`/post/${post.id}/edit`) });
+  if (user && !isOwner && !isStaff) postMenu.push({ label: 'Report', onClick: () => askReport('post', post.id, 'look') });
+  if (isOwner || isStaff) {
+    postMenu.push({
+      label: 'Delete', danger: true,
+      onClick: () => ask('Delete this look?', 'The photos, comments, and likes will be removed. This cannot be undone.', deletePost),
+    });
+  }
+
+  const renderComment = (c, parent) => {
+    const mine = user?.id === c.authorId;
+    const kids = parent ? [] : repliesOf(c.id);
+
+    const menu = [];
+    if (mine) menu.push({ label: 'Edit', onClick: () => { setEditing(c.id); setEditText(c.text); } });
+    if (user && !mine && !isStaff) menu.push({ label: 'Report', onClick: () => askReport('comment', c.id, 'comment') });
+    if (mine || isOwner || isStaff) {
+      menu.push({
+        label: 'Delete', danger: true,
+        onClick: () => ask('Delete this comment?',
+          kids.length ? 'Its replies will be removed too.' : 'This cannot be undone.',
+          () => deleteComment(c.id)),
+      });
+    }
+
+    return (
+      <div key={c.id} className={'cmt' + (parent ? ' reply' : '')}>
+        <Avatar name={c.author} src={c.authorAvatar} size={parent ? 28 : 36} />
+        <div className="cmt-main">
+          <div className="cmt-head">
+            <Link to={`/u/${c.author}`} className="cmt-name">{c.author}</Link>
+          </div>
+
+          {editing === c.id ? (
+            <form onSubmit={(e) => saveEdit(e, c.id)} className="mt-1">
+              <input aria-label="Edit your comment" maxLength={400} value={editText} onChange={e => setEditText(e.target.value)} />
+              <div className="actions">
+                <button className="btn small">Save</button>
+                <button type="button" className="link" onClick={() => setEditing(null)}>Cancel</button>
+              </div>
+            </form>
+          ) : <p className="cmt-text">{c.text}</p>}
+
+          <div className="cmt-meta">
+            <span>{timeAgo(c.createdAt)}{c.editedAt ? ' · edited' : ''}</span>
+            {user && !isStaff && editing !== c.id && (
+              <button type="button" className="link-quiet" onClick={() => {
+                setReplyTo({ parentId: parent ? parent.id : c.id, targetId: c.id, name: c.author });
+                setReplyText(parent ? `@${c.author} ` : '');
+              }}>Reply</button>
+            )}
+          </div>
+
+          {replyTo?.targetId === c.id && (
+            <form onSubmit={sendReply} className="cmt-input mt-2">
+              <input aria-label={`Reply to ${c.author}`} maxLength={400} value={replyText}
+                onChange={e => setReplyText(e.target.value)} placeholder={`Reply to @${c.author}`} required />
+              <button className="btn small">Reply</button>
+              <button type="button" className="link" onClick={() => setReplyTo(null)}>Cancel</button>
+            </form>
+          )}
+
+          {kids.length > 0 && (
+            <button type="button" className="link-quiet mt-1" aria-expanded={!!openThreads[c.id]}
+              onClick={() => setOpenThreads(o => ({ ...o, [c.id]: !o[c.id] }))}>
+              {openThreads[c.id] ? 'Hide replies' : `View ${kids.length} repl${kids.length === 1 ? 'y' : 'ies'}`}
+            </button>
+          )}
+          {kids.length > 0 && openThreads[c.id] && (
+            <div className="replies">{kids.map(k => renderComment(k, c))}</div>
+          )}
+        </div>
+
+        <div className="cmt-side">
+          <MeatballMenu items={menu} label="Comment options" />
+          <button type="button" className={'heart-mini' + (c.liked ? ' on' : '')} onClick={() => likeComment(c.id)} disabled={isStaff}
+            aria-pressed={c.liked} aria-label={`Like comment, ${c.likeCount} likes`}>
+            <Heart filled={c.liked} /><span>{c.likeCount}</span>
+          </button>
+        </div>
+      </div>
+    );
+  };
+
+  return (
+    <>
+      <article className="viewer">
+        <div className="viewer-media">
+          <Carousel images={post.images} alt={post.title} />
+        </div>
+
+        <aside className="viewer-side">
+          <div className="author-card">
+            <Link to={`/u/${post.author.username}`} aria-label={`${post.author.username}'s profile`}>
+              <Avatar name={post.author.username} src={post.author.avatarUrl} size={48} />
+            </Link>
+            <div className="who">
+              <Link to={`/u/${post.author.username}`}>{post.author.username}</Link>
+              <span className="muted text-sm">{timeAgo(post.createdAt)}</span>
+            </div>
+            {!isOwner && !isStaff && (
+              <button type="button" className={'btn small' + (following ? ' ghost' : '')} onClick={follow}>
+                {following ? 'Following' : 'Follow'}
+              </button>
+            )}
+            <MeatballMenu items={postMenu} label="Post options" />
+          </div>
+
+          <h1 className="viewer-title">{post.title}</h1>
+          {post.description && <p>{post.description}</p>}
+          <div className="chips">{post.tags.map(t => <Link key={t} to={`/?tag=${t}`} className="chip">#{t}</Link>)}</div>
+
+          <div className="action-bar">
+            <button type="button" className={'act' + (post.liked ? ' on' : '')} onClick={likePost} disabled={isStaff}
+              aria-pressed={post.liked} aria-label={`Like, ${post.likeCount} likes`}>
+              <span className="act-ico"><Heart filled={post.liked} /></span><b>{post.likeCount}</b>
+            </button>
+            <button type="button" className="act" aria-label={`${post.commentCount} comments`}
+              onClick={() => commentsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>
+              <span className="act-ico"><Chat /></span><b>{post.commentCount}</b>
+            </button>
+            <button type="button" className={'act' + (showProducts ? ' on' : '')} onClick={() => setShowProducts(s => !s)}
+              aria-expanded={showProducts} aria-label={`Products used, ${post.products.length}`}>
+              <span className="act-ico"><Bag /></span><b>{post.products.length}</b>
+            </button>
+            
+            {!isStaff && (user
+              ? <SaveToCollection postId={post.id} />
+              : <Link to="/login" className="act" aria-label="Log in to save"><span className="act-ico"><Bookmark /></span><b>Save</b></Link>)}
+          </div>
+
+          {showProducts && (
+            <section className="products-panel" aria-label="Products used">
+              <h3>Products used</h3>
+              {post.products.length === 0 ? <p className="muted">The creator didn’t list any products.</p> : (
+                <>
+                  <ul className="plain">
+                    {post.products.map(x => (
+                      <li key={x.productId} className="row">
+                        <span className="flex items-center gap-2">
+                          <ProductImage src={x.product.imageUrl} alt="" className="h-10 w-10 shrink-0 rounded-lg !text-base" />
+                          <Link to={`/products/${x.productId}`}>
+                            {x.product.brand} {x.product.name}
+                            {x.product.shade && <span className="muted"> ({x.product.shade})</span>}
+                          </Link>
+                        </span>
+                        <span className="chip">{x.area}</span>
+                        <span>{peso(x.product.price)}</span>
+                      </li>
+                    ))}
+                  </ul>
+                  <p><b>Estimated total: {peso(post.totalCost)}</b> <span className="muted">· prices last updated {shortDate(post.pricesUpdated)}. Real prices vary by store.</span></p>
+                </>
+              )}
+            </section>
+          )}
+
+          <div className="comments-head" ref={commentsRef}>Comments ({post.commentCount})</div>
+
+          {user && !isStaff ? (
+            <form onSubmit={send} className="cmt-form">
+              <div className="cmt-input">
+                <input aria-label="Add a comment" maxLength={400} value={text} onChange={e => setText(e.target.value)}
+                  placeholder="Add a comment…" required />
+                <button className="btn small">Post</button>
+              </div>
+            </form>
+            ) : isStaff ? <p className="muted mt-3">Staff accounts can browse and moderate, but not comment.</p> 
+            : <p className="muted mt-3"><Link to="/login" className="link">Log in</Link> to comment.</p>}
+
+          {top.length === 0 ? <p className="empty">No comments yet. Be the first.</p> : top.map(c => renderComment(c, null))}
+        </aside>
+      </article>
+
+      {dialog?.kind === 'report' && (
+        <ReportDialog targetType={dialog.targetType} targetId={dialog.targetId} label={dialog.label} onClose={() => setDialog(null)} />
+      )}
+      {dialog?.kind === 'confirm' && (
+        <ConfirmDialog title={dialog.title} message={dialog.message} onClose={() => setDialog(null)}
+          onConfirm={() => { const fn = dialog.fn; setDialog(null); fn(); }} />
+      )}
+    </>
+  );
+}
