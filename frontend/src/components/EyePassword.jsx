@@ -1,6 +1,5 @@
 import { useState } from 'react';
 
-// Label + input + hint. The red error replaces the hint when there is one.
 export function Field({ id, label, hint, error, children }) {
   return (
     <div className="field">
@@ -13,7 +12,6 @@ export function Field({ id, label, hint, error, children }) {
   );
 }
 
-// Password box with a show/hide eye button
 export function PasswordInput({ id, value, onChange, onBlur, placeholder, invalid, autoComplete }) {
   const [show, setShow] = useState(false);
   return (

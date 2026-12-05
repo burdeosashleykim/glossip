@@ -6,7 +6,7 @@ import { api } from '../services/api.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useToast } from './Toast.jsx';
 
-const MAX_PICK = 10 * 1024 * 1024;   // big originals are fine, they get shrunk to 512 x 512
+const MAX_PICK = 10 * 1024 * 1024;   
 const TYPES = ['image/jpeg', 'image/png', 'image/webp'];
 const EMPTY_SKIN = { tone: '', undertone: '', type: '' };
 
@@ -17,8 +17,8 @@ export default function EditProfileDialog({ onClose, onSaved }) {
   const [bio, setBio] = useState(user.bio || '');
   const [skin, setSkin] = useState({ ...EMPTY_SKIN, ...(user.skin || {}) });
   const [showSkin, setShowSkin] = useState(!!user.showSkin);
-  const [source, setSource] = useState(null);     // the photo you picked
-  const [file, setFile] = useState(null);         // the cropped 512 x 512 version
+  const [source, setSource] = useState(null);     
+  const [file, setFile] = useState(null);        
   const [cropping, setCropping] = useState(false);
   const [preview, setPreview] = useState('');
   const [removePhoto, setRemovePhoto] = useState(false);

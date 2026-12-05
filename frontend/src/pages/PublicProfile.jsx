@@ -9,7 +9,7 @@ import ConfirmDialog from '../components/ConfirmDialog.jsx';
 import EditProfileDialog from '../components/EditProfileDialog.jsx';
 import { useToast } from '../components/Toast.jsx';
 
-// Shows a profile. /profile passes your own username, /u/:username shows anyone's.
+// Shows a profile
 export default function PublicProfile({ username: forced }) {
   const params = useParams();
   const username = forced ?? params.username;
@@ -19,7 +19,7 @@ export default function PublicProfile({ username: forced }) {
   const [data, setData] = useState(null);
   const [posts, setPosts] = useState([]);
   const [err, setErr] = useState('');
-  const [dialog, setDialog] = useState(null);   // 'edit' | 'delete'
+  const [dialog, setDialog] = useState(null);  
 
   const load = useCallback(async () => {
     try {

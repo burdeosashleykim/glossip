@@ -90,9 +90,10 @@ async function hydrate(posts, me) {
   });
 }
 
-async function fetchPosts({ where = '', params = [], order = 'ORDER BY p.created_at DESC', limit = 100 }, me) {
+// includeHidden is only turned on for staff, so they can open a reported post to judge it
+async function fetchPosts({ where = '', params = [], order = 'ORDER BY p.created_at DESC', limit = 100, includeHidden = false }, me) {
   const [rows] = await db.query(
-    `${POST_SELECT} WHERE p.hidden = FALSE ${where} ${order} LIMIT ?`,
+    `${POST_SELECT} WHERE ${includeHidden ? 'TRUE' : 'p.hidden = FALSE'} ${where} ${order} LIMIT ?`,
     [...params, limit]
   );
   return hydrate(rows, me);
@@ -133,7 +134,8 @@ router.get('/feed', requireActive, asyncHandler(async (req, res) => {
 // ---------- READ: one post with comments ----------
 router.get('/:id', optionalAuth, asyncHandler(async (req, res) => {
   const pid = parseId(req.params.id);
-  const [post] = await fetchPosts({ where: 'AND p.id = ?', params: [pid], limit: 1 }, req.user);
+  const isStaff = ['admin', 'moderator'].includes(req.user?.role);
+  const [post] = await fetchPosts({ where: 'AND p.id = ?', params: [pid], limit: 1, includeHidden: isStaff }, req.user);
   if (!post) return res.status(404).json({ error: 'Post not found.' });
 
   const [comments] = await db.query(
@@ -143,8 +145,8 @@ router.get('/:id', optionalAuth, asyncHandler(async (req, res) => {
             (SELECT COUNT(*) FROM comment_likes cl WHERE cl.comment_id = c.id) AS likeCount,
             EXISTS(SELECT 1 FROM comment_likes cl WHERE cl.comment_id = c.id AND cl.user_id = ?) AS liked
      FROM comments c JOIN users u ON u.id = c.author_id
-     WHERE c.post_id = ? AND c.hidden = FALSE ORDER BY c.created_at`,
-    [req.user?.id ?? 0, pid]
+     WHERE c.post_id = ? AND (c.hidden = FALSE OR ?) ORDER BY c.created_at`,
+    [req.user?.id ?? 0, pid, isStaff ? 1 : 0]
   );
   res.json({
     ...post,

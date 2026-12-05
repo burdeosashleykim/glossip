@@ -4,7 +4,6 @@ import { createPortal } from 'react-dom';
 const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled])';
 const WIDTH = { sm: '24rem', md: '30rem' };
 
-// Centered pop-up. Esc or a click outside closes it, and Tab stays inside it.
 export default function Modal({ title, onClose, children, size = 'md', center = false }) {
   const box = useRef(null);
   const closeRef = useRef(onClose);

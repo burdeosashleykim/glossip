@@ -2,7 +2,6 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { createPortal } from 'react-dom';
 import { Dots } from './Icons.jsx';
 
-// items: [{ label, onClick, danger? }]. Renders nothing when there are no items.
 export default function MeatballMenu({ items, label = 'More options' }) {
   const [open, setOpen] = useState(false);
   const [pos, setPos] = useState({ top: 0, right: 8 });

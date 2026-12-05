@@ -31,7 +31,7 @@ function AppealForm({ onSend, onCancel }) {
 
 export default function Appeals() {
   const [data, setData] = useState(null);
-  const [open, setOpen] = useState(null);   // which item has its form open
+  const [open, setOpen] = useState(null);   
   const [msg, setMsg] = useState('');
   const [err, setErr] = useState('');
 

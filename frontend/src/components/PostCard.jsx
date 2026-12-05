@@ -1,9 +1,9 @@
 import { Link } from 'react-router-dom';
 import { peso } from '../utils/format.js';
 
-export default function PostCard({ post }) {
+export default function PostCard({ post, list }) {
   return (
-    <Link to={`/post/${post.id}`} className="card">
+    <Link to={`/post/${post.id}`} state={list ? { list } : undefined} className="card">
       <span className="pill tl" aria-label={`${post.likeCount} likes`}>♥ {post.likeCount}</span>
       <span className="pill tr" aria-label={`${post.commentCount} comments`}>✎ {post.commentCount}</span>
       <img src={post.images[0]} alt={post.title} loading="lazy" />

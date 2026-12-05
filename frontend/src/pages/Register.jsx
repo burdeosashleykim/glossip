@@ -5,7 +5,6 @@ import AuthLayout from '../components/AuthLayout.jsx';
 import { Field, PasswordInput } from '../components/EyePassword.jsx';
 import { useToast } from '../components/Toast.jsx';
 
-// Same rules as the backend, so users see problems before sending
 const rules = {
   username: (v) => !v.trim() ? 'Username is required.'
     : !/^[a-zA-Z0-9_]{3,20}$/.test(v) ? 'Use 3 to 20 letters, numbers, or underscores only. No spaces or symbols.' : '',
@@ -21,7 +20,7 @@ export default function Register() {
   const toast = useToast();
   const [f, setF] = useState({ username: '', email: '', password: '', agreedToTerms: false, confirmedAge: false });
   const [touched, setTouched] = useState({});
-  const [server, setServer] = useState({});   // errors that came back from the backend
+  const [server, setServer] = useState({});   
   const [formErr, setFormErr] = useState('');
   const [done, setDone] = useState('');
   const [busy, setBusy] = useState(false);

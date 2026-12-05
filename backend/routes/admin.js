@@ -33,10 +33,21 @@ router.get('/stats', asyncHandler(async (req, res) => {
 }));
 
 // ---------- REPORT QUEUE ----------
+// Where staff can open the reported item to judge it (null if it was deleted)
+const reportLink = (r) => {
+  if (r.missing) return null;
+  if (r.targetType === 'post') return `/post/${r.targetId}`;
+  if (r.targetType === 'comment') return r.commentPostId ? `/post/${r.commentPostId}?comment=${r.targetId}` : null;
+  if (r.targetType === 'dupe') return r.dupeProductId ? `/products/${r.dupeProductId}` : null;
+  if (r.targetType === 'product') return `/products/${r.targetId}`;
+  return null;
+};
+
 router.get('/reports', asyncHandler(async (req, res) => {
   const [rows] = await db.query(`
     SELECT r.id, r.target_type AS targetType, r.target_id AS targetId, r.reporter_id AS reporterId,
            r.reason, r.status, r.created_at AS createdAt,
+           c.post_id AS commentPostId, d.product_id AS dupeProductId,
            COALESCE(p.title, c.body, d.notes, pr.name) AS preview,
            COALESCE(p.hidden, c.hidden, d.hidden, FALSE) AS hidden,
            (p.id IS NULL AND c.id IS NULL AND d.id IS NULL AND pr.id IS NULL) AS missing
@@ -46,7 +57,10 @@ router.get('/reports', asyncHandler(async (req, res) => {
     LEFT JOIN dupes d     ON r.target_type = 'dupe'    AND d.id  = r.target_id
     LEFT JOIN products pr ON r.target_type = 'product' AND pr.id = r.target_id
     WHERE r.status = 'open' ORDER BY r.created_at`);
-  res.json(rows.map(r => ({ ...r, preview: r.missing ? '(deleted)' : r.preview || '', hidden: !!r.hidden, missing: undefined })));
+  res.json(rows.map(r => ({
+    ...r, preview: r.missing ? '(deleted)' : r.preview || '', hidden: !!r.hidden,
+    link: reportLink(r), missing: undefined, commentPostId: undefined, dupeProductId: undefined,
+  })));
 }));
 
 router.post('/reports/:id', asyncHandler(async (req, res) => {
@@ -102,7 +116,7 @@ router.post('/products/:id', asyncHandler(async (req, res) => {
 // ---------- USERS ----------
 router.get('/users', asyncHandler(async (req, res) => {
   const [rows] = await db.query(
-    'SELECT id, username, email, role, status, suspended_until AS suspendedUntil FROM users ORDER BY id');
+    'SELECT id, username, email, role, status, suspended_until AS suspendedUntil, avatar_url AS avatarUrl FROM users ORDER BY id');
   res.json(rows);
 }));
 
@@ -216,7 +230,7 @@ router.post('/tags/:id/merge', asyncHandler(async (req, res) => {
   res.json({ ok: true });
 }));
 
-// ---------- CATALOG: add products and photos ----------
+// ---------- CATALOG: add, edit, delete products and photos ----------
 const productPhoto = multer({
   storage: multer.diskStorage({
     destination: UPLOADS_DIR,
@@ -233,10 +247,27 @@ const uploadProductPhoto = (req, res, next) =>
   });
 const removeFile = (url) => { if (url) fs.unlink(path.join(UPLOADS_DIR, path.basename(url)), () => {}); };
 
+// Cleans and checks the product form. Returns { error } or the clean values.
+function readProductFields(body) {
+  const text = (v, max) => String(v || '').trim().slice(0, max);
+  const v = {
+    brand: text(body.brand, 80),
+    name: text(body.name, 150),
+    category: text(body.category, 40),
+    finish: text(body.finish, 30),
+    shade: text(body.shade, 80),
+  };
+  const priceRaw = String(body.price ?? '').trim();
+  const price = Number(priceRaw);
+  if (!v.brand || !v.name || !v.category) return { error: 'Brand, product name, and category are required.' };
+  if (!priceRaw || !Number.isFinite(price) || price < 0) return { error: 'Enter a valid price (0 or more).' };
+  return { ...v, price };
+}
+
 // READ: every approved product
 router.get('/products', asyncHandler(async (req, res) => {
   const [rows] = await db.query(
-    `SELECT id, brand, name, shade, category, price, image_url AS imageUrl
+    `SELECT id, brand, name, shade, category, finish, price, image_url AS imageUrl
      FROM products WHERE status = 'approved' ORDER BY brand, name`);
   res.json(rows);
 }));
@@ -246,28 +277,76 @@ router.post('/products', uploadProductPhoto, asyncHandler(async (req, res) => {
   const photo = req.file ? '/uploads/' + req.file.filename : null;
   const undo = () => removeFile(photo);
   try {
-    const text = (v, max) => String(v || '').trim().slice(0, max);
-    const brand = text(req.body.brand, 80);
-    const name = text(req.body.name, 150);
-    const category = text(req.body.category, 40);
-    const finish = text(req.body.finish, 30);
-    const shade = text(req.body.shade, 80);
-    const priceRaw = String(req.body.price ?? '').trim();
-    const price = Number(priceRaw);
-
-    if (!brand || !name || !category) { undo(); return bad(res, 'Brand, product name, and category are required.'); }
-    if (!priceRaw || !Number.isFinite(price) || price < 0) { undo(); return bad(res, 'Enter a valid price (0 or more).'); }
+    const v = readProductFields(req.body);
+    if (v.error) { undo(); return bad(res, v.error); }
 
     const [dupe] = await db.query(
-      "SELECT id FROM products WHERE brand = ? AND name = ? AND COALESCE(shade, '') = ?", [brand, name, shade]);
+      "SELECT id FROM products WHERE brand = ? AND name = ? AND COALESCE(shade, '') = ?", [v.brand, v.name, v.shade]);
     if (dupe[0]) { undo(); return bad(res, 'That product (same brand, name, and shade) is already in the catalog.', 409); }
 
     const [result] = await db.query(
       `INSERT INTO products (brand, name, shade, category, finish, price, price_updated, status, image_url)
        VALUES (?, ?, ?, ?, ?, ?, CURDATE(), 'approved', ?)`,
-      [brand, name, shade, category, finish, price, photo]);
+      [v.brand, v.name, v.shade, v.category, v.finish, v.price, photo]);
     res.status(201).json({ id: result.insertId, message: 'Product added.' });
   } catch (e) { undo(); throw e; }
+}));
+
+// UPDATE: edit a product. Optional new photo in "image", or removeImage=1 to take the photo off.
+router.put('/products/:id', uploadProductPhoto, asyncHandler(async (req, res) => {
+  const newPhoto = req.file ? '/uploads/' + req.file.filename : null;
+  const undo = () => removeFile(newPhoto);
+  try {
+    const pid = toId(req.params.id);
+    if (!pid) { undo(); return bad(res, 'Invalid product ID.'); }
+
+    const [rows] = await db.query(
+      "SELECT image_url, price FROM products WHERE id = ? AND status = 'approved'", [pid]);
+    const old = rows[0];
+    if (!old) { undo(); return bad(res, 'Product not found.', 404); }
+
+    const v = readProductFields(req.body);
+    if (v.error) { undo(); return bad(res, v.error); }
+
+    const [dupe] = await db.query(
+      "SELECT id FROM products WHERE brand = ? AND name = ? AND COALESCE(shade, '') = ? AND id <> ?",
+      [v.brand, v.name, v.shade, pid]);
+    if (dupe[0]) { undo(); return bad(res, 'Another product with the same brand, name, and shade is already in the catalog.', 409); }
+
+    let image = old.image_url;
+    if (newPhoto) image = newPhoto;
+    else if (req.body.removeImage === '1') image = null;
+
+    const priceChanged = Number(old.price) !== v.price;
+    await db.query(
+      `UPDATE products
+       SET brand = ?, name = ?, shade = ?, category = ?, finish = ?, price = ?, image_url = ?
+           ${priceChanged ? ', price_updated = CURDATE()' : ''}
+       WHERE id = ?`,
+      [v.brand, v.name, v.shade, v.category, v.finish, v.price, image, pid]);
+
+    if (old.image_url && image !== old.image_url) removeFile(old.image_url);
+    res.json({ ok: true, imageUrl: image });
+  } catch (e) { undo(); throw e; }
+}));
+
+// DELETE: remove a product from the catalog (and its photo file)
+router.delete('/products/:id', asyncHandler(async (req, res) => {
+  const pid = toId(req.params.id);
+  if (!pid) return bad(res, 'Invalid product ID.');
+  const [rows] = await db.query("SELECT image_url FROM products WHERE id = ? AND status = 'approved'", [pid]);
+  if (!rows[0]) return bad(res, 'Product not found.', 404);
+
+  try {
+    await db.query('DELETE FROM products WHERE id = ?', [pid]);
+  } catch (e) {
+    if (e.code === 'ER_ROW_IS_REFERENCED_2') {
+      return bad(res, 'This product is still used by a look, dupe, kit, or review, so it can’t be deleted yet.', 409);
+    }
+    throw e;
+  }
+  removeFile(rows[0].image_url);
+  res.json({ ok: true });
 }));
 
 // UPDATE: upload or replace a product photo

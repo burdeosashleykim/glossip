@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 
-const FRAME = 260;    // size of the round preview on screen
-const OUTPUT = 512;   // the saved picture is 512 x 512
+const FRAME = 260;    
+const OUTPUT = 512;   
 
 export default function AvatarCropper({ file, onCancel, onDone }) {
   const [img, setImg] = useState(null);
@@ -12,7 +12,7 @@ export default function AvatarCropper({ file, onCancel, onDone }) {
   const drag = useRef(null);
 
   useEffect(() => {
-    let stale = false;                         // ignores results from a run that was already cleaned up
+    let stale = false;                         
     const url = URL.createObjectURL(file);
     const im = new Image();
     im.onload = () => { if (!stale) { setImg(im); setErr(''); } };
@@ -23,12 +23,11 @@ export default function AvatarCropper({ file, onCancel, onDone }) {
 
   const nw = img?.naturalWidth || 1;
   const nh = img?.naturalHeight || 1;
-  const minScale = Math.max(FRAME / nw, FRAME / nh);   // photo always covers the circle
+  const minScale = Math.max(FRAME / nw, FRAME / nh);   
   const scale = minScale * zoom;
   const w = nw * scale;
   const h = nh * scale;
 
-  // keeps the photo from sliding away from the circle
   const clamp = (o, s = scale) => {
     const mx = Math.max(0, (nw * s - FRAME) / 2);
     const my = Math.max(0, (nh * s - FRAME) / 2);
@@ -71,7 +70,7 @@ export default function AvatarCropper({ file, onCancel, onDone }) {
     ctx.fillStyle = '#fff';
     ctx.fillRect(0, 0, OUTPUT, OUTPUT);
     ctx.imageSmoothingQuality = 'high';
-    // the part of the original photo that sits inside the circle
+
     ctx.drawImage(img, -left / scale, -top / scale, FRAME / scale, FRAME / scale, 0, 0, OUTPUT, OUTPUT);
     canvas.toBlob(blob => {
       if (!blob) return setErr('Something went wrong saving the photo. Try again.');

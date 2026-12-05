@@ -6,7 +6,6 @@ const SPARKLES = [
   { ch: '✦', cls: 'left-[46%] top-[4%] text-2xl' },
 ];
 
-// Split card used by Log in and Sign up: brand panel on the left, form on the right.
 export default function AuthLayout({ title, subtitle, children }) {
   return (
     <div className="relative flex min-h-screen items-center justify-center overflow-hidden p-4 sm:p-8">

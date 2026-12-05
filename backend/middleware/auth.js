@@ -27,7 +27,6 @@ export function requireAuth(req, res, next) {
   });
 }
 
-// Suspended users can browse but not post, comment, or vote.
 export function requireActive(req, res, next) {
   requireAuth(req, res, () => {
     if (req.user.status !== 'active') return res.status(403).json({ error: 'Your account is suspended. You can still browse.' });
@@ -42,7 +41,6 @@ export function requireAdmin(req, res, next) {
   });
 }
 
-// Members only: staff accounts manage the community, they don't post, comment, or vote.
 export function requireMember(req, res, next) {
   requireActive(req, res, () => {
     if (['admin', 'moderator'].includes(req.user.role))

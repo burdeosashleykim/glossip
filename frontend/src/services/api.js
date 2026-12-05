@@ -1,4 +1,3 @@
-// Talks to the backend. Small fetch wrapper. Adds the login token and turns server errors into thrown Errors.
 export async function api(path, { method = 'GET', body, form } = {}) {
   const headers = {};
   const token = localStorage.getItem('token');

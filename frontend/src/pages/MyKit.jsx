@@ -6,11 +6,11 @@ import Modal from '../components/Modal.jsx';
 import ProductImage from '../components/ProductImage.jsx';
 
 export default function MyKit() {
-  const [tab, setTab] = useState('kit'); // kit | wishlist
+  const [tab, setTab] = useState('kit'); 
   const [kit, setKit] = useState(null);
   const [wish, setWish] = useState(null);
   const [err, setErr] = useState('');
-  const [confirm, setConfirm] = useState(null); // { path, id, name }
+  const [confirm, setConfirm] = useState(null); 
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(async () => {
@@ -36,8 +36,6 @@ export default function MyKit() {
     </button>
   );
 
-  // Product cards, styled like the Products & dupes page.
-  // The X uses flex (not "grid") because App.css already defines a .grid class that would break it.
   const list = (items, path, empty) => items === null ? <p className="muted">Loading…</p> :
     items.length === 0 ? <p className="empty">{empty} <Link to="/products" className="link">Browse products</Link></p> : (
       <div className="grid products">

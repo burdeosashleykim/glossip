@@ -1,4 +1,5 @@
 import { useEffect, useState, useCallback } from 'react';
+import { Link } from 'react-router-dom';
 import { api } from '../services/api.js';
 import { peso } from '../utils/format.js';
 import AdminCatalog from '../components/AdminCatalog.jsx';
@@ -48,7 +49,6 @@ export default function Admin() {
   }, []);
   useEffect(() => { load().catch(e => setErr(e.message)); }, [load]);
 
-  // runs an action, reloads, and shows a message that fades
   const run = (fn, ok = 'Done.') => async () => {
     try { await fn(); await load(); toast(ok); }
     catch (e) { toast(e.message, 'error'); }
@@ -87,7 +87,7 @@ export default function Admin() {
               <div key={l} className="panel stat"><b>{v}</b><span className="muted">{l}</span></div>
             ))}
           </div>
-          <p className="muted">Top tags: {stats.topTags.join(', ') || 'none yet'}</p>
+          <div className="soft-pink mt-4"><b>Top tags:</b> {stats.topTags.join(' · ') || 'none yet'}</div>
         </>
       )}
 
@@ -97,7 +97,11 @@ export default function Admin() {
           {reports.length === 0 && <p className="empty">No open reports.</p>}
           {reports.map(r => (
             <div key={r.id} className="comment">
-              <div className="row"><span className="chip">{r.targetType}</span>{r.hidden && <span className="chip on">hidden</span>}<b>{r.preview}</b></div>
+              <div className="row"><span className="chip">{r.targetType}</span>{r.hidden && <span className="chip on">hidden</span>}
+                {r.link
+                  ? <Link to={r.link} target="_blank" rel="noopener noreferrer" className="link font-bold" title="Open to review (new tab)">{r.preview}</Link>
+                  : <b>{r.preview}</b>}
+              </div>
               <p className="muted">Reason: {r.reason}</p>
               <div className="actions">
                 <button type="button" className="btn small" onClick={run(() => api('/admin/reports/' + r.id, { method: 'POST', body: { action: 'hide' } }), 'Content hidden.')}>Hide</button>

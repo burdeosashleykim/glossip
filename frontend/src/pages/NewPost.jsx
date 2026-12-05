@@ -24,20 +24,17 @@ export default function NewPost() {
   const [suggest, setSuggest] = useState([]);
   const [productQ, setProductQ] = useState('');
   const [results, setResults] = useState([]);
-  const [chosen, setChosen] = useState([]);   // products picked for this look
+  const [chosen, setChosen] = useState([]);   
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
 
   useEffect(() => { api('/tags').then(t => setPremade(t.filter(x => x.premade))).catch(() => {}); }, []);
-
-  // preview URLs are created and released here
   useEffect(() => {
     const urls = files.map(f => URL.createObjectURL(f));
     setPreviews(urls);
     return () => urls.forEach(u => URL.revokeObjectURL(u));
   }, [files]);
 
-  // suggest existing tags while typing so people reuse them
   useEffect(() => {
     if (!tagInput.trim()) { setSuggest([]); return; }
     api('/tags?q=' + encodeURIComponent(tagInput)).then(setSuggest).catch(() => {});
@@ -51,7 +48,7 @@ export default function NewPost() {
   // ----- photos -----
   const onFiles = (e) => {
     const picked = [...e.target.files];
-    e.target.value = '';                       // lets you pick the same photo again later
+    e.target.value = '';                       
     if (!picked.length) return;
 
     const accepted = [];
@@ -59,7 +56,7 @@ export default function NewPost() {
     for (const f of picked) {
       if (!TYPES.includes(f.type)) problem = `${f.name} is not a JPG, PNG, or WEBP photo.`;
       else if (f.size > MAX_BYTES) problem = `${f.name} is over 5 MB.`;
-      else if ([...files, ...accepted].some(x => sameFile(x, f))) continue;   // already added
+      else if ([...files, ...accepted].some(x => sameFile(x, f))) continue;   
       else accepted.push(f);
     }
     const room = MAX_PHOTOS - files.length;

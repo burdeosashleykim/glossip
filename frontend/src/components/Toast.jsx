@@ -2,7 +2,6 @@ import { createContext, useCallback, useContext, useRef, useState } from 'react'
 import { createPortal } from 'react-dom';
 
 const ToastContext = createContext(() => {});
-// eslint-disable-next-line react-refresh/only-export-components
 export const useToast = () => useContext(ToastContext);
 
 export function ToastProvider({ children }) {

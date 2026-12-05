@@ -106,9 +106,23 @@ ul.results li { padding: .3rem 0; border-bottom: 1px solid var(--line); }
 /* ---------- products + admin ---------- */
 .grid.products { grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }
 .product { text-decoration: none; margin: 0; }
-.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: .75rem; }
-.stat { margin: 0; display: flex; flex-direction: column; text-align: center; }
-.stat b { font: 800 1.8rem var(--display); color: #B83556; }
+
+/* admin catalog: compact product cards, 5 per row on wide screens */
+.grid.catalog { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .9rem; }
+@media (min-width: 700px)  { .grid.catalog { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (min-width: 1100px) { .grid.catalog { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+@media (min-width: 1300px) { .grid.catalog { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
+
+/* admin overview: 7 even cards, 4 on the first row and 3 on the second */
+.stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; }
+.stat { margin: 0; min-height: 6.5rem; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; grid-column: span 1; }
+.stat:last-child { grid-column: span 2; }
+.stat b { font: 800 1.8rem var(--display); color: #B83556; line-height: 1.1; }
+@media (min-width: 700px) {
+  .stats { grid-template-columns: repeat(12, minmax(0, 1fr)); }
+  .stat { grid-column: span 3; }
+  .stat:nth-child(n+5) { grid-column: span 4; }
+}
 
 @media (prefers-reduced-motion: reduce) { .card, .btn { transition: none; } .card:hover { transform: none; } }
 

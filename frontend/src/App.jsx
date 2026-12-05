@@ -29,7 +29,6 @@ function StaffOnly({ children }) {
   return isStaffRole(user) ? children : <Navigate to="/" replace />;
 }
 
-// Visitors who are not logged in see only these screens, with no sidebar
 function GuestRoutes() {
   return (
     <Routes>
@@ -44,14 +43,12 @@ function GuestRoutes() {
   );
 }
 
-// Logged-in users get the sidebar. Staff only get the pages that make sense for them.
 function MemberRoutes() {
   const { user } = useAuth();
   const staff = isStaffRole(user);
   const home = staff ? '/admin' : '/';
   const memberOnly = (page) => (staff ? <Navigate to="/admin" replace /> : page);
 
-  // /profile opens your own public profile. Editing happens in a pop-up on top of it.
   const MyProfile = () => <PublicProfile username={user.username} />;
 
   return (

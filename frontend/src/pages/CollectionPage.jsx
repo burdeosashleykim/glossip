@@ -12,7 +12,7 @@ export default function CollectionPage() {
   const toast = useToast();
   const [c, setC] = useState(null);
   const [err, setErr] = useState('');
-  const [dialog, setDialog] = useState(null);   // 'rename' | 'delete'
+  const [dialog, setDialog] = useState(null);   
 
   const load = useCallback(() => api('/collections/' + id).then(setC).catch(e => setErr(e.message)), [id]);
   useEffect(() => { load(); }, [load]);

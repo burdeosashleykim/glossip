@@ -12,7 +12,7 @@ export default function Home() {
   const [tags, setTags] = useState([]);
   const [tag, setTag] = useState(params.get('tag') || '');
   const [q, setQ] = useState('');
-  const [mode, setMode] = useState('latest'); // latest | trending | following
+  const [mode, setMode] = useState('latest'); 
 
   useEffect(() => { api('/tags').then(setTags).catch(() => {}); }, []);
   useEffect(() => { setTag(params.get('tag') || ''); setMode('latest'); }, [params]);
@@ -42,6 +42,8 @@ export default function Home() {
       (!needle || `${p.title} ${p.description || ''}`.toLowerCase().includes(needle))
     );
   }, [posts, mode, tag, q]);
+
+  const ids = useMemo(() => (visible ? visible.map(p => p.id) : []), [visible]);
 
   const tab = (value, label) => (
     <button
@@ -89,7 +91,7 @@ export default function Home() {
             {!user && !filtering && mode === 'latest' && <> <Link to="/register" className="link">Join Glossip</Link></>}
           </p>
         ) : (
-          <div className="grid looks">{visible.map(p => <PostCard key={p.id} post={p} />)}</div>
+          <div className="grid looks">{visible.map(p => <PostCard key={p.id} post={p} list={ids} />)}</div>
         )}
     </>
   );

@@ -4,7 +4,6 @@ import { api } from '../services/api.js';
 import { notificationsChanged } from '../utils/notifyEvents.js';
 import { useToast } from '../components/Toast.jsx';
 
-// Builds the sentence, using the grouped count ("testuser2 and 1 other ...").
 function message(n) {
   const name = n.actor || 'Someone';
   const who = n.count > 1 ? `${name} and ${n.count - 1} other${n.count > 2 ? 's' : ''}` : name;
@@ -29,7 +28,6 @@ export default function Notifications() {
   );
   useEffect(() => { load(); }, [load]);
 
-  // reading one notification lowers the sidebar count by one, right away
   const open = async (n) => {
     if (!n.read) {
       try {

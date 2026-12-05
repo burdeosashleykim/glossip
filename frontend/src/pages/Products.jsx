@@ -31,8 +31,8 @@ export default function Products() {
   const [f, setF] = useState({ q: '', ...EMPTY_FILTERS });
   const [list, setList] = useState(null);
   const [err, setErr] = useState('');
-  const [open, setOpen] = useState(false);       // filter dropdown
-  const [req, setReq] = useState(null);          // request pop-up (null = closed)
+  const [open, setOpen] = useState(false);       
+  const [req, setReq] = useState(null);          
   const [reqErr, setReqErr] = useState('');
   const [busy, setBusy] = useState(false);
   const filterBox = useRef(null);
@@ -44,7 +44,6 @@ export default function Products() {
     api('/products?' + p).then(setList).catch(e => { setErr(e.message); setList([]); });
   }, [f]);
 
-  // close the filter dropdown on outside click or Esc
   useEffect(() => {
     if (!open) return;
     const onDown = (e) => { if (!filterBox.current?.contains(e.target)) setOpen(false); };
@@ -158,15 +157,19 @@ export default function Products() {
         <>
           <div className="grid products">
             {list.map(p => (
-              <Link key={p.id} to={`/products/${p.id}`} className="panel product transition hover:-translate-y-1">
-                <ProductImage src={p.imageUrl} alt={`${p.brand} ${p.name}`} className="mb-3 aspect-[4/3] w-full rounded-2xl" />
-                <h3>{p.name}</h3>
-                <p className="muted">{p.brand}{p.shade ? ` · ${p.shade}` : ''}</p>
-                <p className="chips">
-                  <span className="chip">{p.category}</span>
-                  {p.finish && <span className="chip">{p.finish}</span>}
-                </p>
-                <b className="price">{peso(p.price)}</b>
+              <Link key={p.id} to={`/products/${p.id}`}
+                className="panel product !m-0 flex flex-col !p-2 transition hover:-translate-y-1">
+                <ProductImage src={p.imageUrl} alt={`${p.brand} ${p.name}`}
+                  className="aspect-[4/5] w-full rounded-[18px] !text-5xl" />
+                <div className="flex flex-1 flex-col px-2 pb-2 pt-3">
+                  <h3 className="line-clamp-2 min-h-[2.3em] !mb-1">{p.name}</h3>
+                  <p className="muted !m-0 truncate text-sm">{p.brand}{p.shade ? ` · ${p.shade}` : ''}</p>
+                  <p className="chips !mb-2 !mt-2">
+                    <span className="chip">{p.category}</span>
+                    {p.finish && <span className="chip">{p.finish}</span>}
+                  </p>
+                  <b className="price mt-auto text-lg">{peso(p.price)}</b>
+                </div>
               </Link>
             ))}
           </div>

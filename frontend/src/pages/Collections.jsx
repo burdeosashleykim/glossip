@@ -9,7 +9,7 @@ import { useToast } from '../components/Toast.jsx';
 export default function Collections() {
   const toast = useToast();
   const [list, setList] = useState(null);
-  const [dialog, setDialog] = useState(null);   // { kind: 'new' | 'rename' | 'delete', c? }
+  const [dialog, setDialog] = useState(null);   
 
   const load = useCallback(
     () => api('/collections').then(setList).catch(e => { toast(e.message, 'error'); setList([]); }),

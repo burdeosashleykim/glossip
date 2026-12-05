@@ -7,7 +7,6 @@ import Avatar from './Avatar.jsx';
 import ConfirmDialog from './ConfirmDialog.jsx';
 import { useToast } from './Toast.jsx';
 
-// Small line icons (Feather-style paths)
 const PATHS = {
   home: <path d="M3 11l9-8 9 8v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z" />,
   bag: <><path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z" /><line x1="3" y1="6" x2="21" y2="6" /><path d="M16 10a4 4 0 0 1-8 0" /></>,
@@ -39,7 +38,7 @@ export default function Navbar() {
     return api('/notifications/unread-count').then(d => setUnread(d.count)).catch(() => {});
   }, [user, isStaff]);
 
-  // refresh on a timer, when a notification is read, and when you come back to the tab
+
   useEffect(() => {
     if (!user || isStaff) { setUnread(0); return; }
     loadUnread();
@@ -53,7 +52,6 @@ export default function Navbar() {
     };
   }, [user, isStaff, loadUnread]);
 
-  // and every time you move to another page
   useEffect(() => { loadUnread(); }, [pathname, loadUnread]);
 
   const doLogout = () => {

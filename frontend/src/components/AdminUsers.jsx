@@ -17,15 +17,14 @@ export default function AdminUsers() {
   const [users, setUsers] = useState(null);
   const [q, setQ] = useState('');
   const [status, setStatus] = useState('all');
-  const [dialog, setDialog] = useState(null);   // { kind: 'warn' | 'suspend' | 'ban' | 'restore', u }
-
+  const [dialog, setDialog] = useState(null);  
+  
   const load = useCallback(
     () => api('/admin/users').then(setUsers).catch(e => { toast(e.message, 'error'); setUsers([]); }),
     [toast]
   );
   useEffect(() => { load(); }, [load]);
 
-  // called by the warn, suspend, and ban pop-ups; throws so the pop-up can show the error
   const send = async ({ reason, days: d }) => {
     const { kind, u } = dialog;
     if (kind === 'warn') {
@@ -88,7 +87,7 @@ export default function AdminUsers() {
         <ul className="plain">
           {shown.map(u => (
             <li key={u.id} className="flex flex-wrap items-center gap-3 border-b border-pink-100 py-3 last:border-0">
-              <Avatar name={u.username} size={40} />
+              <Avatar name={u.username} src={u.avatarUrl} size={40} />
               <div className="min-w-0 flex-1">
                 <b>@{u.username}</b> <span className="chip">{u.role}</span>
                 <span className="muted block truncate text-sm">{u.email}</span>

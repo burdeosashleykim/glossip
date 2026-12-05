@@ -1,6 +1,5 @@
 import { useState } from 'react';
 
-// Round avatar: the user's picture, or the first letter of their username.
 export default function Avatar({ name, src, size = 40 }) {
   const [badSrc, setBadSrc] = useState(null);
   const box = { width: size, height: size, fontSize: size * 0.42 };
