@@ -55,7 +55,7 @@ export default function Register() {
 
   if (done) {
     return (
-      <AuthLayout title="Almost there" subtitle="One more step before you can log in.">
+      <AuthLayout title="You're all set / Your account is ready.">
         <div className="soft-blue" role="status"><p className="!m-0">{done}</p></div>
         <Link to="/login" className="btn mt-5 w-full">Go to log in</Link>
       </AuthLayout>

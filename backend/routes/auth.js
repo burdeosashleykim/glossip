@@ -7,7 +7,7 @@ import fs from 'fs';
 import path from 'path';
 import rateLimit from 'express-rate-limit';
 import { db } from '../config/db.js';
-import { SECRET, PORT, CLIENT_URL, UPLOADS_DIR } from '../config/config.js';
+import { SECRET, CLIENT_URL, UPLOADS_DIR } from '../config/config.js';
 import { requireAuth } from '../middleware/auth.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import { publicUser } from '../utils/users.js';
@@ -43,7 +43,7 @@ const uploadAvatar = (req, res, next) =>
   });
 const removeFile = (url) => { if (url) fs.unlink(path.join(UPLOADS_DIR, path.basename(url)), () => {}); };
 
-// CREATE: register
+// CREATE: register (accounts are auto-verified)
 router.post('/register', registerLimiter, asyncHandler(async (req, res) => {
   const { username, email, password, agreedToTerms, confirmedAge } = req.body;
   if (!/^[a-zA-Z0-9_]{3,20}$/.test(username || '')) return fail(res, 'Username must be 3-20 letters, numbers, or underscores.');
@@ -62,14 +62,12 @@ router.post('/register', registerLimiter, asyncHandler(async (req, res) => {
 
   const verifyToken = crypto.randomUUID();
   await db.query(
-    `INSERT INTO users (username, email, password_hash, verify_token, consent_at)
-     VALUES (?, ?, ?, ?, NOW())`,
+    `INSERT INTO users (username, email, password_hash, verify_token, verified, consent_at)
+     VALUES (?, ?, ?, ?, TRUE, NOW())`,
     [username, email, bcrypt.hashSync(password, 10), verifyToken]
   );
 
-  const link = `${process.env.API_URL || `http://localhost:${PORT}`}/api/auth/verify?token=${verifyToken}`;
-  console.log(`\n[VERIFY EMAIL] ${email}\n${link}\n`);
-  res.status(201).json({ message: 'Account created. Check your email to verify it.' });
+  res.status(201).json({ message: 'Account created. You can log in now.' });
 }));
 
 // UPDATE: verify email
