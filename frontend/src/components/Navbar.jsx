@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext.jsx';
 import { api } from '../services/api.js';
@@ -7,6 +7,7 @@ import Avatar from './Avatar.jsx';
 import ConfirmDialog from './ConfirmDialog.jsx';
 import { useToast } from './Toast.jsx';
 
+// Small line icons (Feather-style paths)
 const PATHS = {
   home: <path d="M3 11l9-8 9 8v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z" />,
   bag: <><path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z" /><line x1="3" y1="6" x2="21" y2="6" /><path d="M16 10a4 4 0 0 1-8 0" /></>,
@@ -17,6 +18,8 @@ const PATHS = {
   kit: <><rect x="3" y="7" width="18" height="13" rx="2" /><path d="M8 7V5a4 4 0 0 1 8 0v2" /></>,
   flag: <><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z" /><line x1="4" y1="22" x2="4" y2="15" /></>,
   bookmark: <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z" />,
+  menu: <><line x1="3" y1="6" x2="21" y2="6" /><line x1="3" y1="12" x2="21" y2="12" /><line x1="3" y1="18" x2="21" y2="18" /></>,
+  close: <><line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" /></>,
 };
 
 function Icon({ name }) {
@@ -30,6 +33,9 @@ export default function Navbar() {
   const { pathname } = useLocation();
   const [unread, setUnread] = useState(0);
   const [confirmOut, setConfirmOut] = useState(false);
+  const [open, setOpen] = useState(false);          // the menu drawer on phones
+  const menuBtn = useRef(null);
+  const closeBtn = useRef(null);
 
   const isStaff = !!user && ['admin', 'moderator'].includes(user.role);
 
@@ -38,7 +44,7 @@ export default function Navbar() {
     return api('/notifications/unread-count').then(d => setUnread(d.count)).catch(() => {});
   }, [user, isStaff]);
 
-
+  // refresh on a timer, when a notification is read, and when you come back to the tab
   useEffect(() => {
     if (!user || isStaff) { setUnread(0); return; }
     loadUnread();
@@ -52,7 +58,30 @@ export default function Navbar() {
     };
   }, [user, isStaff, loadUnread]);
 
+  // and every time you move to another page
   useEffect(() => { loadUnread(); }, [pathname, loadUnread]);
+
+  // the drawer closes whenever the page changes
+  useEffect(() => { setOpen(false); }, [pathname]);
+
+  // while the drawer is open: Esc closes it, the page behind it stays still, and focus moves inside
+  useEffect(() => {
+    if (!open) return;
+    const button = menuBtn.current;
+    const wide = window.matchMedia('(min-width: 900px)');
+    const onKey = (e) => { if (e.key === 'Escape') setOpen(false); };
+    const onWide = () => { if (wide.matches) setOpen(false); };
+    document.addEventListener('keydown', onKey);
+    wide.addEventListener('change', onWide);
+    document.body.style.overflow = 'hidden';
+    closeBtn.current?.focus();
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      wide.removeEventListener('change', onWide);
+      document.body.style.overflow = '';
+      button?.focus();
+    };
+  }, [open]);
 
   const doLogout = () => {
     setConfirmOut(false);
@@ -63,12 +92,33 @@ export default function Navbar() {
 
   return (
     <>
-      <aside className="side">
+      {/* phones: top bar with the menu button */}
+      <header className="topbar">
+        <button type="button" ref={menuBtn} className="menu-btn" onClick={() => setOpen(true)}
+          aria-label={unread > 0 ? `Open menu, ${unread} unread notifications` : 'Open menu'}
+          aria-expanded={open} aria-controls="side-drawer">
+          <Icon name="menu" />
+          {unread > 0 && <span className="menu-dot" aria-hidden="true" />}
+        </button>
         <Link to="/" className="brand" aria-label="Glossip home">
           <span className="brand-name">Gloss<span>ip</span></span>
         </Link>
+      </header>
 
-        <nav className="side-nav" aria-label="Main">
+      {open && <div className="side-backdrop" onClick={() => setOpen(false)} aria-hidden="true" />}
+
+      {/* desktop: the sidebar. phones: the same menu as a drawer */}
+      <aside id="side-drawer" className={'side' + (open ? ' open' : '')} aria-label="Menu">
+        <div className="side-head">
+          <Link to="/" className="brand" aria-label="Glossip home">
+            <span className="brand-name">Gloss<span>ip</span></span>
+          </Link>
+          <button type="button" ref={closeBtn} className="side-close" onClick={() => setOpen(false)} aria-label="Close menu">
+            <Icon name="close" />
+          </button>
+        </div>
+
+        <nav className="side-nav" aria-label="Main" onClick={(e) => { if (e.target.closest('a')) setOpen(false); }}>
           <NavLink to="/" end className="side-link"><Icon name="home" />Looks</NavLink>
           <NavLink to="/products" className="side-link"><Icon name="bag" />Products &amp; dupes</NavLink>
 
@@ -102,12 +152,10 @@ export default function Navbar() {
 
         <div className="side-foot">
           {isStaff && (
-            <p className="muted !m-0 hidden text-xs min-[900px]:block">
-              Signed in as <b>@{user.username}</b> ({user.role})
-            </p>
+            <p className="muted !m-0 text-xs">Signed in as <b>@{user.username}</b> ({user.role})</p>
           )}
           {user ? (
-            <button type="button" className="side-link" onClick={() => setConfirmOut(true)}>
+            <button type="button" className="side-link" onClick={() => { setOpen(false); setConfirmOut(true); }}>
               <Icon name="logout" />Log out
             </button>
           ) : (

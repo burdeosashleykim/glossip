@@ -12,7 +12,8 @@ import ConfirmDialog from '../components/ConfirmDialog.jsx';
 import { useToast } from '../components/Toast.jsx';
 import { Heart, Chat, Bag, Bookmark } from '../components/Icons.jsx';
 import ProductImage from '../components/ProductImage.jsx';
-import ProductImage from '../components/ProductImage.jsx';
+import usePostSwipe from '../hooks/usePostSwipe.js';
+import PostNav from '../components/PostNav.jsx';
 
 const navIco = {
   width: 20, height: 20, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 2.4,
@@ -38,6 +39,7 @@ export default function PostPage() {
   const [editText, setEditText] = useState('');
   const [dialog, setDialog] = useState(null);     
   const commentsRef = useRef(null);
+  const { prev, next, goPrev, goNext } = usePostSwipe(id, mediaRef, !!post);
 
   const focusId = Number(new URLSearchParams(search).get('comment')) || null;
   const focusedFor = useRef(null);

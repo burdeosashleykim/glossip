@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 
-const FRAME = 260;    
+const FRAME = 240;    
 const OUTPUT = 512;   
 
 export default function AvatarCropper({ file, onCancel, onDone }) {

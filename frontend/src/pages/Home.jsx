@@ -3,6 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { api } from '../services/api.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import PostCard from '../components/PostCard.jsx';
+import { rememberFeed } from '../hooks/usePostSwipe.js';
 
 export default function Home() {
   const { user } = useAuth();
@@ -44,6 +45,7 @@ export default function Home() {
   }, [posts, mode, tag, q]);
 
   const ids = useMemo(() => (visible ? visible.map(p => p.id) : []), [visible]);
+   useEffect(() => { if (visible) rememberFeed(visible.map(p => p.id)); }, [visible]);
 
   const tab = (value, label) => (
     <button
