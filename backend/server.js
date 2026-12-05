@@ -21,6 +21,7 @@ const app = express();
 app.set('trust proxy', 1);
 app.use(cors({ origin: CLIENT_URL }));
 app.use(express.json());
+app.use('/api/tags', (req, res, next) => { res.set('Cache-Control', 'public, max-age=60'); next(); });
 app.use('/uploads', express.static(UPLOADS_DIR));
 app.use('/api/notifications', notificationRoutes);
 app.use('/api/users', userRoutes);

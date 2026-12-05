@@ -46,19 +46,21 @@ async function hydrate(posts, me) {
   if (!posts.length) return [];
   const ids = posts.map(p => p.id);
 
-  const [images] = await db.query('SELECT post_id, url FROM post_images WHERE post_id IN (?) ORDER BY position', [ids]);
-  const [tags] = await db.query(
-    'SELECT pt.post_id, t.name FROM post_tags pt JOIN tags t ON t.id = pt.tag_id WHERE pt.post_id IN (?)', [ids]);
-  const [prods] = await db.query(
-    `SELECT pp.post_id, pp.area, p.id, p.brand, p.name, p.shade, p.category, p.finish, p.price, p.image_url AS imageUrl,
-          DATE_FORMAT(p.price_updated, '%Y-%m-%d') AS priceUpdated
-          FROM post_products pp JOIN products p ON p.id = pp.product_id WHERE pp.post_id IN (?)`, [ids]);
-  const [likes] = await db.query('SELECT post_id, COUNT(*) AS n FROM likes WHERE post_id IN (?) GROUP BY post_id', [ids]);
-  const [comments] = await db.query(
-    'SELECT post_id, COUNT(*) AS n FROM comments WHERE post_id IN (?) AND hidden = FALSE GROUP BY post_id', [ids]);
-  const [mine] = me
-    ? await db.query('SELECT post_id FROM likes WHERE user_id = ? AND post_id IN (?)', [me.id, ids])
-    : [[]];
+  const [[images], [tags], [prods], [likes], [comments], [mine]] = await Promise.all([
+    db.query('SELECT post_id, url FROM post_images WHERE post_id IN (?) ORDER BY position', [ids]),
+    db.query(
+      'SELECT pt.post_id, t.name FROM post_tags pt JOIN tags t ON t.id = pt.tag_id WHERE pt.post_id IN (?)', [ids]),
+    db.query(
+      `SELECT pp.post_id, pp.area, p.id, p.brand, p.name, p.shade, p.category, p.finish, p.price, p.image_url AS imageUrl,
+              DATE_FORMAT(p.price_updated, '%Y-%m-%d') AS priceUpdated
+       FROM post_products pp JOIN products p ON p.id = pp.product_id WHERE pp.post_id IN (?)`, [ids]),
+    db.query('SELECT post_id, COUNT(*) AS n FROM likes WHERE post_id IN (?) GROUP BY post_id', [ids]),
+    db.query(
+      'SELECT post_id, COUNT(*) AS n FROM comments WHERE post_id IN (?) AND hidden = FALSE GROUP BY post_id', [ids]),
+    me
+      ? db.query('SELECT post_id FROM likes WHERE user_id = ? AND post_id IN (?)', [me.id, ids])
+      : Promise.resolve([[]]),
+  ]);
 
   const count = (rows, id) => Number(rows.find(r => r.post_id === id)?.n || 0);
   const likedSet = new Set(mine.map(r => r.post_id));
