@@ -67,7 +67,7 @@ router.post('/register', registerLimiter, asyncHandler(async (req, res) => {
     [username, email, bcrypt.hashSync(password, 10), verifyToken]
   );
 
-  const link = `http://localhost:${PORT}/api/auth/verify?token=${verifyToken}`;
+  const link = `${process.env.API_URL || `http://localhost:${PORT}`}/api/auth/verify?token=${verifyToken}`;
   console.log(`\n[VERIFY EMAIL] ${email}\n${link}\n`);
   res.status(201).json({ message: 'Account created. Check your email to verify it.' });
 }));
