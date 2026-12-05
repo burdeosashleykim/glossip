@@ -39,12 +39,30 @@ export default function Navbar() {
 
   const isStaff = !!user && ['admin', 'moderator'].includes(user.role);
 
-  const loadUnread = useCallback(() => {
-    if (!user || isStaff) return Promise.resolve();
-    return api('/notifications/unread-count').then(d => setUnread(d.count)).catch(() => {});
-  }, [user, isStaff]);
+const lastLoad = useRef(0);
 
-  // refresh on a timer, when a notification is read, and when you come back to the tab
+const loadUnread = useCallback(() => {
+  if (!user || isStaff) return Promise.resolve();
+  const now = Date.now();
+  if (now - lastLoad.current < 5000) return Promise.resolve();   // skip if checked in the last 5 seconds
+  lastLoad.current = now;
+  return api('/notifications/unread-count').then(d => setUnread(d.count)).catch(() => {});
+}, [user, isStaff]);
+
+useEffect(() => {
+  if (!user || isStaff) { setUnread(0); return; }
+  loadUnread();
+  const timer = setInterval(loadUnread, 60000);
+  const onChanged = () => { lastLoad.current = 0; loadUnread(); };   
+  window.addEventListener(NOTIFICATIONS_CHANGED, onChanged);
+  window.addEventListener('focus', loadUnread);
+  return () => {
+    clearInterval(timer);
+    window.removeEventListener(NOTIFICATIONS_CHANGED, onChanged);
+    window.removeEventListener('focus', loadUnread);
+  };
+}, [user, isStaff, loadUnread]);
+
   useEffect(() => {
     if (!user || isStaff) { setUnread(0); return; }
     loadUnread();
@@ -58,13 +76,8 @@ export default function Navbar() {
     };
   }, [user, isStaff, loadUnread]);
 
-  // and every time you move to another page
-  useEffect(() => { loadUnread(); }, [pathname, loadUnread]);
-
-  // the drawer closes whenever the page changes
   useEffect(() => { setOpen(false); }, [pathname]);
 
-  // while the drawer is open: Esc closes it, the page behind it stays still, and focus moves inside
   useEffect(() => {
     if (!open) return;
     const button = menuBtn.current;
